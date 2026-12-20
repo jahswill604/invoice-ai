@@ -5,13 +5,12 @@ import { signOut } from '@/app/actions';
 import { ui } from '@/components/ui';
 import { formatInvoiceMoney, invoiceCustomerName } from '@/lib/invoice/history';
 
-// Items without a link are built in later stages.
-const ACTIONS: { label: string; href?: string }[] = [
+const ACTIONS: { label: string; href: string }[] = [
   { label: 'Create New Invoice', href: '/invoices/new' },
   { label: 'Upload Existing Invoice', href: '/invoices/new' },
   { label: 'Customize Invoice Template', href: '/designer?edit=1' },
   { label: 'View All Invoices', href: '/invoices' },
-  { label: 'Business Settings' },
+  { label: 'Business Settings', href: '/settings' },
 ];
 
 async function count(
@@ -102,18 +101,11 @@ export default async function DashboardPage() {
         <h2 className='font-semibold'>Quick actions</h2>
         <ul className='mt-3 divide-y divide-slate-100'>
           {ACTIONS.map((a) => (
-            <li key={a.label} className='flex items-center justify-between py-3 text-sm'>
-              {a.href ? (
-                <Link href={a.href} className='flex w-full items-center justify-between font-medium text-blue-600'>
-                  <span>{a.label}</span>
-                  <span aria-hidden='true'>&rarr;</span>
-                </Link>
-              ) : (
-                <>
-                  <span>{a.label}</span>
-                  <span className='rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500'>Coming next</span>
-                </>
-              )}
+            <li key={a.label} className='py-3 text-sm'>
+              <Link href={a.href} className='flex w-full items-center justify-between font-medium text-blue-600'>
+                <span>{a.label}</span>
+                <span aria-hidden='true'>&rarr;</span>
+              </Link>
             </li>
           ))}
         </ul>
