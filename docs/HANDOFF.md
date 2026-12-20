@@ -1,6 +1,6 @@
 # Invoice AI - Handoff
 
-Last updated: 2026-12-20. Latest feature: **AI layout analysis of the first sample invoice**.
+Last updated: 2026-12-20. Latest feature: **Visual invoice designer with Finish and Save Template**.
 Repo: `jahswill604/invoice-ai` (branch `main`). Keep this file in `docs/HANDOFF.md` and add a new entry under "Feature log" after every feature.
 
 ## 1. The idea
@@ -30,6 +30,8 @@ Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, 
 - `src/lib/invoice/defaults.ts` - page sizes, field tokens such as `{{customer.name}}`, `defaultTemplate()`.
 - `src/lib/invoice/invoice-data.ts` - `normalizeDraft`, `fillTokens`, `tokenValues`.
 - `src/lib/invoice/calc.ts` (calculation engine), `layout.ts` (layout engine), `pdf.ts`, `qr.ts`.
+- `src/lib/invoice/editor.ts` - pure designer helpers (snap, hit test, add/remove/patch elements, resize). Tested in `editor.test.ts`.
+- `src/app/designer/` - `page.tsx` (server: runs AI analysis), `designer.tsx` (client editor), `actions.ts` (server action that saves the template).
 - `src/app/*` - sign-in, forgot/reset password, onboarding, upload, designer, dashboard. `supabase/` has the schema and row level security. `docs/SETUP.md` has setup.
 - Private storage bucket `invoice-uploads`; first-invoice samples live at `<user_id>/samples/<uuid>.<ext>`.
 
@@ -38,26 +40,26 @@ Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, 
 2. Database schema, row level security, Supabase clients, session proxy, upload validation.
 3. Sign-in, password reset, onboarding, mandatory invoice upload, dashboard.
 4. Template model, calculation engine, layout engine, QR and PDF renderer.
-5. **AI layout analysis (this feature)** - see section 6.
+5. AI layout analysis (`src/lib/ai/*`): sample invoice -> blank TemplateDoc, safe fallback, cached result. Needs `ANTHROPIC_API_KEY`.
+6. **Visual invoice designer (this feature)** - see section 6.
 
-## 6. Just made (feature 5)
-- `src/lib/ai/anthropic.ts` - small server-only client for the Anthropic Messages API. Sends the sample (image or PDF) plus an instruction. Needs `ANTHROPIC_API_KEY`; model from `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`). Throws `AiNotConfiguredError` or `AiRequestError`.
-- `src/lib/ai/json.ts` - `parseModelJson` pulls JSON out of a model answer (handles code fences).
-- `src/lib/ai/design-extraction.ts` - the design-only prompt (treats the document as data, never instructions; business, customer, invoice and total fields become `{{tokens}}`; labels like QTY, RATE, AMOUNT are kept), `buildTemplateFromModelText` (parse then `normalizeTemplate`), `flagLeftoverData` (warns when text may still hold old transaction digits), `analyseSample` (falls back to `defaultTemplate()` with a clear message if the AI is missing, fails or answers badly).
-- `src/lib/ai/sample-analysis.ts` - `analyseSampleForUser`: checks the path belongs to the user, downloads the sample, runs analysis, caches successful AI results next to the sample as `<path>.analysis.json` (so a refresh does not spend credit again). Fallback results are not cached.
-- `src/app/designer/page.tsx` - now runs the analysis on the server and shows a summary (page, columns, element count, review notes). `maxDuration = 120`.
-- `src/lib/ai/design-extraction.test.ts` - unit tests for parsing and flagging (not run yet).
-- `.env.example` - new `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`.
-- Needs checking: the `invoice-uploads` bucket must allow `application/json` files for the cache; if it does not, the cache write fails silently and analysis simply runs again.
+## 6. Just made (feature 6)
+- `designer.tsx` (client): page drawn as SVG from `layoutInvoice(doc, null, {designMode: true})`, so the canvas matches the PDF. Tap selects, drag moves (snaps to 0.5 mm), blue corner dot resizes. Undo/redo history (a snapshot per drag or per focus on an input). Preview toggle.
+- Text: edit text, insert `{{field}}`, font, size, bold, align, colour. Boxes/lines: fill, border, thickness, height. Logo: upload (shrunk to a small PNG/JPEG data URL within `MAX_IMAGE_CHARS`). QR: add/move/resize. Page: size, orientation, margin, main colour, background. Where an element sits: first page / follows table / last page.
+- Table: add, remove, rename, reorder, resize columns; column "fills with" (row number, description, quantity, rate, amount, custom); alignment; blank rows, row/heading height, padding, text sizes, borders, striped rows, heading colours, lines between columns. One table only, it cannot be deleted or duplicated.
+- `actions.ts`: `saveTemplateAction` re-validates with `normalizeTemplate`, splits with `splitTemplate`, creates the default template (or updates the existing default in place), stores `source_file_path`, redirects to `/dashboard`.
+- Migration `20261220000003_allow_analysis_cache.sql`: the `invoice-uploads` bucket did not allow JSON, so the AI result cache from feature 5 could never be written. Run this migration.
+- Not run or tested in a browser. Limitations: no merge/split cells or per-cell borders yet, fonts limited to Helvetica/Times/Courier (PDF built-ins), canvas has `touch-action: none` (scroll the page from outside the canvas), no download/print inside the designer yet.
 
 ## 7. Next steps (in order)
-1. Visual designer UI (client component) on top of the TemplateDoc from `analyseSampleForUser`: canvas, drag, resize, text styling, table add/remove/rename/resize columns and rows, logo upload, colours, page size and orientation, undo/redo, preview, "Finish and Save Template". Save with `splitTemplate` into the templates table, mark default, redirect to dashboard.
-2. Transaction extraction: same `anthropic.ts`, new prompt, output through `normalizeDraft`, never invent values, flag unsure fields in `flags`, keep source totals in `sourceTotals`, map into the saved template, add rows if needed.
-3. Create-invoice flow: upload or manual entry, preview, edit, calculations, "Finish and Save Invoice".
-4. On save: unique invoice ID plus unpredictable verification token, QR via `qr.ts`, no private data in the URL.
-5. Public `/verify/[token]` page.
+1. Re-edit a saved template: `/designer` currently requires `?sample=`. Add an edit mode that loads the default template (use `joinTemplate`), and an "Edit Template" button on the dashboard. Updating the template must never change already issued invoices (they keep `template_snapshot_json`).
+2. Transaction extraction: reuse `src/lib/ai/anthropic.ts`, new prompt, output through `normalizeDraft`, never invent values, flag unsure fields in `flags`, keep source totals in `sourceTotals`, map into the saved template, add rows if needed.
+3. Create-invoice flow: upload or manual entry, preview with the saved template, edit, calculations (`calc.ts`), "Finish and Save Invoice".
+4. On save: unique invoice ID plus unpredictable `qr_token` (database default exists), QR via `qr.ts`, no private data in the URL.
+5. Public `/verify/[token]` page using the `verify_invoice` database function.
 6. PDF download and print, invoice history (search, filter, delete with confirmation), business settings.
-7. End-to-end test of the 17-step scenario in the spec, deployment docs, polish.
+7. Designer extras: merge/split cells, per-cell borders, pinch zoom.
+8. End-to-end test of the 17-step scenario in the spec, deployment docs, polish.
 
 ## 8. Environment variables
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL`. Never commit real values.
