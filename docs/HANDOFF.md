@@ -1,6 +1,6 @@
 # Invoice AI - Handoff
 
-Last updated: 2026-12-20. Latest feature: **Edit an issued invoice** (feature 14).
+Last updated: 2026-12-20. Latest feature: **Business settings** (feature 15).
 Repo: `jahswill604/invoice-ai` (branch `main`). Keep this file in `docs/HANDOFF.md` and add a new entry under "Feature log" after every feature.
 
 ## 1. The idea
@@ -40,6 +40,7 @@ Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, 
 - `src/app/invoices/page.tsx` (history), `invoices/new/` (`new-invoice.tsx`, `review.tsx`, `actions.ts`), `invoices/[id]/page.tsx` (saved invoice, QR, Download/Print/Edit buttons), `api/invoices/[id]/pdf` (PDF route, `?inline=1` to open in the browser for print), `api/invoices/extract/route.ts`, `verify/[token]/page.tsx` (public; `/verify` is outside the proxy matcher).
 - `src/app/invoices/[id]/actions.ts` (`voidInvoiceAction`, `reviseInvoiceAction`), `void-button.tsx` (client, two-step confirm), `edit/page.tsx` (edit an issued invoice; reuses `invoices/new/review.tsx` with a `revise` prop).
 - `src/lib/invoice/prepare-save.ts`, `flags.ts`.
+- `src/lib/business.ts` (`validateBusiness`, tested in `business.test.ts`), `src/app/settings/` (`page.tsx`, `form.tsx`, `actions.ts` = `saveBusinessSettingsAction`).
 - `supabase/migrations` 000001-000005. Private storage bucket `invoice-uploads`; first-invoice samples at `<user_id>/samples/<uuid>.<ext>`. Bucket `invoice-pdfs` exists but PDFs are generated on request, not stored.
 
 ## 5. Feature log
@@ -65,17 +66,23 @@ Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, 
     - `voidInvoiceAction`: signed-in owner only (`user_id` check plus row level security), sets `status = 'void'` and `verification_status = 'revoked'`, only on an issued invoice. Safe to repeat (voiding twice changes nothing). The `qr_token` never changes.
     - `/invoices/[id]`: "Void invoice" button with a two-step confirmation; a void invoice shows a notice and no button. Voiding cannot be undone in the app.
     - Not done: a "VOID" mark on the PDF of a void invoice; the PDF still downloads normally. Not run or tested in a browser; no new unit tests (it is a database action).
-14. **Edit an issued invoice (this feature)**:
+14. Edit an issued invoice:
     - `/invoices/[id]/edit` (Edit invoice button on the saved invoice page, hidden for void invoices). Same review form and preview as new invoices, opened with the saved details (`draftFromRow` in `stored.ts`, including how the totals were calculated).
     - `reviseInvoiceAction(id, draft)`: UPDATES the same row. Same id, same `qr_token` (the database also locks it), so no duplicate and the printed QR keeps working. Re-validated with `prepareInvoiceForSave`. Blank invoice number keeps the current one; a number already used by another invoice is refused. Only an issued invoice can be edited.
     - The design (`template_snapshot_json`) and business details stay exactly as issued, so a revision never changes the look, and later template or business changes do not leak in. The edit preview uses that snapshot.
     - Known limit: the old version is NOT kept (no revision history), and the public verify page shows the current total after an edit. Add a `revisions` table later if an audit trail is needed.
     - Tests added (not run): `draft-from-row.test.ts`. Not run or tested in a browser.
+15. **Business settings (this feature)**:
+    - `/settings` (dashboard "Business Settings" now links to it): edit business name, phone, address and the "Show customer name on the verification page" switch (off by default, with a plain explanation that anyone who scans the QR can then see it).
+    - `saveBusinessSettingsAction` re-validates on the server with `validateBusiness` (same rules as onboarding: name 1-120, address 1-500, phone 7-15 digits and at most 30 characters) and updates only the signed-in user's own business row.
+    - Changes apply to NEW invoices only. Issued invoices keep the business details they were issued with (snapshot), also when edited. The verification switch is the exception: it is read live by `verify_invoice`, so it affects the QR page of every invoice, old ones too.
+    - NOT built: logo upload. A logo needs a decision on how it flows into the template and PDF (the `image` element and `business-logos` bucket exist; `logo_url` is not used anywhere yet). Left out on purpose instead of a setting that does nothing.
+    - Tests added (not run): `business.test.ts`. Not run or tested in a browser.
 
 ## 6. Next steps (in order)
 1. Optional: "VOID" watermark on the PDF and preview of a void invoice.
 2. Optional: revision history (keep each previous version) and a "last edited" date on the invoice and verify page.
-3. Business settings page: name, phone, address, logo, `show_customer_on_verify` switch.
+3. Logo: upload in business settings (`business-logos` bucket), place it in the template as an image element and in the PDF.
 4. Notification / status layer from the back-end diagram (Uploaded, Processing, Completed, Error): decide whether it is needed for the MVP.
 5. Designer extras: merge/split cells, per-cell borders, pinch zoom.
 6. End-to-end test of the 17-step scenario in the spec, deployment docs, polish.
