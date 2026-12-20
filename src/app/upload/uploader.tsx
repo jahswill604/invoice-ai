@@ -1,0 +1,140 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ui } from '@/components/ui';
+
+const MAX_BYTES = 10 * 1024 * 1024;
+const ALLOWED = ['jpg', 'jpeg', 'png', 'pdf'];
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// There is deliberately no skip option: a first invoice is required to build the template.
+export function Uploader() {
+  const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function choose(event: React.ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    event.target.value = '';
+    if (!picked) return;
+    const ext = picked.name.split('.').pop()?.toLowerCase() ?? '';
+    if (!ALLOWED.includes(ext)) {
+      setError('Please choose a JPG, JPEG, PNG or PDF file.');
+      return;
+    }
+    if (picked.size === 0 || picked.size > MAX_BYTES) {
+      setError('The file must be between 1 byte and 10 MB.');
+      return;
+    }
+    setError(null);
+    setProgress(0);
+    setFile(picked);
+  }
+
+  function upload() {
+    if (!file) return;
+    setUploading(true);
+    setError(null);
+    setProgress(0);
+
+    const body = new FormData();
+    body.append('file', file);
+    const request = new XMLHttpRequest();
+    request.open('POST', '/api/uploads/sample');
+    request.upload.onprogress = (e) => {
+      if (e.lengthComputable) setProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    request.onerror = () => {
+      setUploading(false);
+      setError('The upload failed. Check your connection and try again.');
+    };
+    request.onload = () => {
+      setUploading(false);
+      let payload: { path?: string; error?: string } = {};
+      try {
+        payload = JSON.parse(request.responseText);
+      } catch {
+        // fall through to the generic error
+      }
+      if (request.status === 200 && payload.path) {
+        setProgress(100);
+        router.push(`/designer?sample=${encodeURIComponent(payload.path)}`);
+        return;
+      }
+      setError(payload.error ?? 'The upload failed. Please try again.');
+    };
+    request.send(body);
+  }
+
+  return (
+    <div className='mt-5 space-y-4'>
+      <input
+        ref={inputRef}
+        type='file'
+        accept='.jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf'
+        onChange={choose}
+        className='hidden'
+      />
+
+      {!file ? (
+        <button
+          type='button'
+          onClick={() => inputRef.current?.click()}
+          className='flex w-full flex-col items-center gap-1 rounded-xl border-2 border-dashed border-blue-200 bg-blue-50/40 px-4 py-8 text-sm text-slate-700 hover:bg-blue-50'
+        >
+          <span className='font-semibold'>Upload Previous Invoice <span className='text-red-600'>*</span></span>
+          <span className='text-xs text-slate-500'>PDF, JPG or PNG, up to 10 MB</span>
+          <span className='mt-3 rounded-lg border border-blue-200 bg-white px-4 py-1.5 font-medium text-blue-600'>
+            Choose File
+          </span>
+        </button>
+      ) : (
+        <div className='rounded-xl border border-slate-200 p-4'>
+          <div className='flex items-center justify-between gap-3'>
+            <div className='min-w-0'>
+              <p className='truncate text-sm font-medium'>{file.name}</p>
+              <p className='text-xs text-slate-500'>{formatSize(file.size)}</p>
+            </div>
+            <button
+              type='button'
+              disabled={uploading}
+              onClick={() => inputRef.current?.click()}
+              className='shrink-0 text-sm font-medium text-blue-600 disabled:opacity-50'
+            >
+              Replace
+            </button>
+          </div>
+          {(uploading || progress > 0) && (
+            <div className='mt-3'>
+              <div
+                className='h-2 overflow-hidden rounded-full bg-slate-100'
+                role='progressbar'
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress}
+              >
+                <div className='h-full bg-blue-600 transition-all' style={{ width: `${progress}%` }} />
+              </div>
+              <p className='mt-1 text-xs text-slate-500'>{progress}% uploaded</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      <p className={ui.notice}>Required to create your invoice template.</p>
+      {error && <p className={ui.error} role='alert'>{error}</p>}
+
+      <button type='button' onClick={upload} disabled={!file || uploading} className={ui.primary}>
+        {uploading ? 'Uploading...' : 'Continue'}
+      </button>
+    </div>
+  );
+}
