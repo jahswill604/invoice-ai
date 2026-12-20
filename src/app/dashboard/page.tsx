@@ -3,13 +3,14 @@ import { redirect } from 'next/navigation';
 import { getAppState } from '@/lib/app-state';
 import { signOut } from '@/app/actions';
 import { ui } from '@/components/ui';
+import { formatInvoiceMoney, invoiceCustomerName } from '@/lib/invoice/history';
 
 // Items without a link are built in later stages.
 const ACTIONS: { label: string; href?: string }[] = [
   { label: 'Create New Invoice', href: '/invoices/new' },
   { label: 'Upload Existing Invoice', href: '/invoices/new' },
   { label: 'Customize Invoice Template', href: '/designer?edit=1' },
-  { label: 'View All Invoices' },
+  { label: 'View All Invoices', href: '/invoices' },
   { label: 'Business Settings' },
 ];
 
@@ -24,15 +25,30 @@ async function count(
   return total ?? 0;
 }
 
+type Recent = {
+  id: string;
+  invoice_number: string;
+  currency: string;
+  customer_details_json: unknown;
+  grand_total: number | string;
+};
+
 export default async function DashboardPage() {
   const { supabase, business, template } = await getAppState();
   if (!business) redirect('/onboarding');
   if (!template) redirect('/upload');
 
-  const [invoiceCount, templateCount] = await Promise.all([
+  const [invoiceCount, templateCount, recentRes] = await Promise.all([
     count(supabase, 'invoices'),
     count(supabase, 'invoice_templates'),
+    supabase
+      .from('invoices')
+      .select('id, invoice_number, currency, customer_details_json, grand_total')
+      .order('created_at', { ascending: false })
+      .limit(3),
   ]);
+  if (recentRes.error) throw new Error('Could not load your dashboard.');
+  const recent = (recentRes.data ?? []) as Recent[];
 
   return (
     <main className='mx-auto max-w-3xl space-y-6 p-6'>
@@ -54,6 +70,32 @@ export default async function DashboardPage() {
           <p className='text-sm text-slate-500'>Saved templates</p>
           <p className='mt-1 text-3xl font-semibold'>{templateCount}</p>
         </div>
+      </section>
+
+      <section className={ui.card}>
+        <div className='flex items-center justify-between'>
+          <h2 className='font-semibold'>Recent invoices</h2>
+          {recent.length > 0 && (
+            <Link href='/invoices' className='text-sm font-medium text-blue-600'>View all</Link>
+          )}
+        </div>
+        {recent.length === 0 ? (
+          <p className='mt-3 text-sm text-slate-500'>No invoices yet. Create your first one below.</p>
+        ) : (
+          <ul className='mt-3 divide-y divide-slate-100'>
+            {recent.map((r) => (
+              <li key={r.id}>
+                <Link href={`/invoices/${r.id}`} className='flex items-center justify-between gap-3 py-3 text-sm'>
+                  <span className='min-w-0'>
+                    <span className='block font-medium text-blue-600'>{r.invoice_number}</span>
+                    <span className='block truncate text-slate-500'>{invoiceCustomerName(r.customer_details_json) || 'No customer name'}</span>
+                  </span>
+                  <span className='shrink-0 font-medium'>{formatInvoiceMoney(r.grand_total, r.currency)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className={ui.card}>
