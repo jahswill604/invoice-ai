@@ -1,6 +1,6 @@
 # Invoice AI - Handoff
 
-Last updated: 2026-12-20. Latest feature: **Create New Invoice flow (upload or manual, review, preview)**.
+Last updated: 2026-12-20. Latest feature: **Save invoice, saved invoice page with its own QR, public verification page**.
 Repo: `jahswill604/invoice-ai` (branch `main`). Keep this file in `docs/HANDOFF.md` and add a new entry under "Feature log" after every feature.
 
 ## 1. The idea
@@ -34,6 +34,8 @@ Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, 
 - `src/lib/ai/*` - `anthropic.ts` (one call: file + instruction -> text), `design-extraction.ts` (first upload -> blank template), `sample-analysis.ts` (cache), `transaction-extraction.ts` (later uploads -> InvoiceDraft), `json.ts`.
 - `src/app/designer/` - `page.tsx` (server: create mode runs AI analysis, `?edit=1` loads the saved default), `designer.tsx` (client editor), `actions.ts` (`saveTemplateAction`).
 - `src/app/*` - sign-in, forgot/reset password, onboarding, upload, designer, dashboard. `supabase/` has the schema and row level security. `docs/SETUP.md` has setup.
+- `src/app/invoices/new/` (`new-invoice.tsx`, `review.tsx`, `actions.ts` = `saveInvoiceAction`), `src/app/invoices/[id]/page.tsx` (saved invoice + QR), `src/app/verify/[token]/page.tsx` (public, no sign-in; `/verify` is outside the proxy matcher), `src/app/api/invoices/extract/route.ts`.
+- `src/lib/invoice/prepare-save.ts` (final server checks, invoice numbers, upload path check), `stored.ts` (`invoiceDataFromRow`: redraw a saved invoice), `flags.ts`.
 - Private storage bucket `invoice-uploads`; first-invoice samples live at `<user_id>/samples/<uuid>.<ext>`.
 
 ## 5. Feature log
@@ -45,22 +47,24 @@ Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, 
 6. Visual invoice designer with Finish and Save Template (details in earlier commits and `designer.tsx`).
 7. Edit saved template: `/designer?edit=1` loads the default template via `joinTemplate`, no AI call; Edit Template button on the dashboard; saving updates in place and keeps the original source file. Issued invoices keep their own snapshot.
 8. Transaction extraction (`src/lib/ai/transaction-extraction.ts`): details-only prompt, safe mapping into `InvoiceDraft`, flags, discrepancy check, tests.
-9. **Create New Invoice flow (this feature)** - see section 6.
+9. Create New Invoice flow: upload or blank invoice, AI extraction route, review form, preview in the saved template.
+10. **Save invoice + QR + verification (this feature)** - see section 6.
 
-## 6. Just made (feature 9)
-- `/invoices/new` (`new-invoice.tsx`, `review.tsx`): choose upload or a blank invoice. Upload goes to `POST /api/invoices/extract` (`src/app/api/invoices/extract/route.ts`): stores the file at `<user_id>/transactions/<uuid>.<ext>`, reads the saved default template (read-only), runs `extractTransaction`. If AI is off or fails, the user lands on a blank invoice with a notice.
-- Review screen: customer, items (add/remove, custom columns), date, currency, auto or manual calculation (tax and discount as percent or amount), payment, notes. Flagged fields are amber and clear when edited. Live warnings from `findDiscrepancies`. `reindexFlags` (`src/lib/invoice/flags.ts`, tested) keeps flags right when an item is removed.
-- Preview draws the saved template with the data via `PagePreview` (`src/components/page-preview.tsx`, SVG from `layoutInvoice`, same output the PDF will use). Buttons: Back to Edit, Finish and Save Invoice (disabled: saving is not built yet).
-- The extract route returns `path` of the stored upload, but the client does not keep it yet. The save feature must carry it through to the invoice files record.
-- Dashboard: Create New Invoice and Upload Existing Invoice both open `/invoices/new`.
-- Not run, not tested in a browser. The QR shows as a placeholder box in the preview until save.
+## 6. Just made (feature 10)
+- Migration `20261220000004_invoice_save_columns.sql` (RUN IT, together with `...000003`): adds `client_key`, `payment`, `amount_in_words`, `calc_json` to `invoices` and a unique index on (`user_id`, `client_key`).
+- `saveInvoiceAction` (`src/app/invoices/new/actions.ts`): re-validates with `prepareInvoiceForSave` (customer name required, every item needs a description, blank item rows dropped, unconfirmed unreadable date refused, totals must be valid and not negative), copies the template into `template_snapshot_json` and the business into `business_snapshot_json`, creates an invoice number when blank (`INV-YYYYMMDD-XXXX`, retried on collision; a typed number that already exists is refused), and lets the database create the unique unpredictable `qr_token`. The Review screen makes one `clientKey` per visit, so a double tap or retry opens the invoice already saved instead of creating a second. The original upload path is recorded in `invoice_files` (failure there never blocks issuing).
+- `/invoices/[id]`: draws the saved invoice from its own snapshot (so later template edits never change it) with a real QR for `<site>/verify/<qr_token>`. Site base is `NEXT_PUBLIC_SITE_URL`, or the request host when unset. The QR holds no customer data.
+- `/verify/[token]`: public. Calls `verify_invoice` and shows authentic or revoked, business, invoice number, date, total, and the customer name only if `show_customer_on_verify` is on. Unknown token shows Invoice not found. Marked noindex.
+- Tests added (not run): `prepare-save.test.ts`, `stored.test.ts`.
+- Not yet: PDF/print, invoice history, editing an issued invoice, business settings. Not run or tested in a browser.
 
 ## 7. Next steps (in order)
-1. Save invoice: `saveInvoiceAction({ draft, sourcePath })`. Re-validate on the server with `normalizeDraft` and `ensureTotals`, reject a missing customer name or invalid date, create the invoice number if blank, copy the template into the invoice snapshot, let the database default create `qr_token`, record the original upload (check `supabase/migrations` for exact column names). Guard against double taps creating duplicates. Wire the Finish button and keep `path` in client state.
-2. Saved invoice page with its own QR (`qr.ts`) and the public `/verify/[token]` page using the `verify_invoice` database function.
-3. PDF download and print, invoice history (search, filter, delete with confirmation), business settings.
-4. Designer extras: merge/split cells, per-cell borders, pinch zoom.
-5. End-to-end test of the 17-step scenario in the spec, deployment docs, polish.
+1. PDF download and print: route such as `GET /api/invoices/[id]/pdf` using `pdf.ts` with `layoutInvoice` and the QR (read `pdf.ts` for its API). Buttons on the saved invoice page and the preview. Optionally store in the `invoice-pdfs` bucket and set `generated_pdf_path`.
+2. Invoice history page `/invoices`: invoice number, customer, date, total, created, status, QR status; search and filter; open, download, print; delete with confirmation. Recent invoices on the dashboard and the View All Invoices link.
+3. Editing an issued invoice (revision): must keep its `qr_token` and never create a duplicate; reprints keep the original verification identity.
+4. Business settings page: name, phone, address, logo, `show_customer_on_verify` switch.
+5. Designer extras: merge/split cells, per-cell borders, pinch zoom.
+6. End-to-end test of the 17-step scenario in the spec, deployment docs, polish.
 
 ## 8. Environment variables
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL`. Never commit real values.
