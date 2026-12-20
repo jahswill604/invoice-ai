@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useRef, useState, useTransition } from 'react';
 import { ALIGNS, COLUMN_KEYS, COLUMN_KEY_LABELS, FONT_FAMILIES, SIZE_NAMES, TOKENS, pageDims } from '@/lib/invoice/defaults';
 import { PT_PER_MM, elementBox, layoutInvoice, textBaseline } from '@/lib/invoice/layout';
@@ -104,15 +105,17 @@ async function prepareLogo(file: File): Promise<string> {
 }
 
 export function Designer(props: {
+  mode: 'create' | 'edit';
   initial: TemplateDoc;
+  initialName: string;
   issues: string[];
   source: 'ai' | 'fallback';
-  samplePath: string;
+  samplePath: string | null;
 }) {
   const [h, setH] = useState<History>({ past: [], present: props.initial, future: [] });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
-  const [name, setName] = useState('My invoice template');
+  const [name, setName] = useState(props.initialName);
   const [error, setError] = useState<string | null>(null);
   const [saving, startSave] = useTransition();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -236,20 +239,28 @@ export function Designer(props: {
 
   const box = selected ? elementBox(selected) : null;
   const set = (id: string) => ({ onFocus: snapshot, id });
+  const editing = props.mode === 'edit';
 
   return (
     <main className='mx-auto max-w-3xl space-y-3 p-3'>
       <div className={ui.card}>
-        <h1 className='text-lg font-semibold'>Design your invoice template</h1>
+        <h1 className='text-lg font-semibold'>{editing ? 'Edit your invoice template' : 'Design your invoice template'}</h1>
         <p className='mt-1 text-sm text-slate-600'>
-          {props.source === 'ai'
-            ? 'We made a blank copy of your invoice design. Tap anything to edit it.'
-            : 'This is a standard layout to start from. Tap anything to edit it.'}
+          {editing
+            ? 'Tap anything to change it, then save.'
+            : props.source === 'ai'
+              ? 'We made a blank copy of your invoice design. Tap anything to edit it.'
+              : 'This is a standard layout to start from. Tap anything to edit it.'}
         </p>
         {props.issues.length > 0 && (
           <ul className={`${ui.notice} mt-3 list-disc space-y-1 pl-5`}>
             {props.issues.map((i) => <li key={i}>{i}</li>)}
           </ul>
+        )}
+        {editing && (
+          <Link href='/dashboard' className='mt-3 inline-block text-sm font-medium text-blue-600'>
+            Cancel and go back
+          </Link>
         )}
       </div>
 
@@ -463,7 +474,7 @@ export function Designer(props: {
         </label>
         {error && <p className={ui.error} role='alert'>{error}</p>}
         <button type='button' className={ui.primary} onClick={save} disabled={saving || !table}>
-          {saving ? 'Saving...' : 'Finish and Save Template'}
+          {saving ? 'Saving...' : editing ? 'Save Changes' : 'Finish and Save Template'}
         </button>
       </section>
     </main>
