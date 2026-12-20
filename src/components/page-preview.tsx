@@ -34,14 +34,17 @@ function Shape({ p }: { p: Prim }) {
     case 'image':
       return <image href={p.src} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio='xMidYMid meet' />;
     case 'qr': {
+      // Same geometry as the PDF: one empty cell of margin around the code.
       const n = p.modules.length || 1;
-      const cell = p.size / n;
+      const cell = p.size / (n + 2);
       return (
         <g>
           <rect x={p.x} y={p.y} width={p.size} height={p.size} fill='#ffffff' />
           {p.modules.flatMap((row, r) =>
             row.map((on, c) =>
-              on ? <rect key={`${r}-${c}`} x={p.x + c * cell} y={p.y + r * cell} width={cell} height={cell} fill='#000000' /> : null,
+              on ? (
+                <rect key={`${r}-${c}`} x={p.x + (c + 1) * cell} y={p.y + (r + 1) * cell} width={cell} height={cell} fill='#000000' />
+              ) : null,
             ),
           )}
         </g>
