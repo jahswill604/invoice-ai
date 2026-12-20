@@ -1,14 +1,16 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getAppState } from '@/lib/app-state';
 import { signOut } from '@/app/actions';
 import { ui } from '@/components/ui';
 
-const ACTIONS = [
-  'Create New Invoice',
-  'Upload Existing Invoice',
-  'Customize Invoice Template',
-  'View All Invoices',
-  'Business Settings',
+// Items without a link are built in later stages.
+const ACTIONS: { label: string; href?: string }[] = [
+  { label: 'Create New Invoice' },
+  { label: 'Upload Existing Invoice' },
+  { label: 'Customize Invoice Template', href: '/designer?edit=1' },
+  { label: 'View All Invoices' },
+  { label: 'Business Settings' },
 ];
 
 async function count(
@@ -57,10 +59,19 @@ export default async function DashboardPage() {
       <section className={ui.card}>
         <h2 className='font-semibold'>Quick actions</h2>
         <ul className='mt-3 divide-y divide-slate-100'>
-          {ACTIONS.map((label) => (
-            <li key={label} className='flex items-center justify-between py-3 text-sm'>
-              <span>{label}</span>
-              <span className='rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500'>Coming next</span>
+          {ACTIONS.map((a) => (
+            <li key={a.label} className='flex items-center justify-between py-3 text-sm'>
+              {a.href ? (
+                <Link href={a.href} className='flex w-full items-center justify-between font-medium text-blue-600'>
+                  <span>{a.label}</span>
+                  <span aria-hidden='true'>&rarr;</span>
+                </Link>
+              ) : (
+                <>
+                  <span>{a.label}</span>
+                  <span className='rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500'>Coming next</span>
+                </>
+              )}
             </li>
           ))}
         </ul>

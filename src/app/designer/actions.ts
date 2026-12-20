@@ -8,6 +8,7 @@ import { normalizeTemplate, splitTemplate } from '@/lib/invoice/validate';
 const MAX_JSON_CHARS = 1_500_000;
 
 // Saves the finished template as the user's default. Everything from the browser is re-validated here.
+// Issued invoices keep their own template snapshot, so saving here only affects new invoices.
 export async function saveTemplateAction(input: {
   doc: unknown;
   samplePath: string | null;
@@ -29,16 +30,16 @@ export async function saveTemplateAction(input: {
 
   const name = typeof input.name === 'string' ? input.name.trim().slice(0, 120) : '';
   const parts = splitTemplate(result.template);
-  const row = {
+  const row: Record<string, unknown> = {
     template_name: name || 'My invoice template',
     template_structure_json: parts.structure,
     styling_json: parts.styling,
     table_configuration_json: parts.table,
-    source_file_path:
-      typeof input.samplePath === 'string' && isOwnSamplePath(user.id, input.samplePath)
-        ? input.samplePath
-        : null,
   };
+  // The original upload is only recorded when a new one is given, so editing never erases it.
+  if (typeof input.samplePath === 'string' && isOwnSamplePath(user.id, input.samplePath)) {
+    row.source_file_path = input.samplePath;
+  }
 
   // The first save creates the default template. Later saves update it in place.
   const { error } = template
