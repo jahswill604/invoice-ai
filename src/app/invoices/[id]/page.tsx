@@ -42,6 +42,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </a>
       </div>
 
+      {!isVoid && (
+        <Link href={`/invoices/${id}/edit`} className={`${ui.secondary} block text-center`}>Edit invoice</Link>
+      )}
+
       <div className='space-y-4'>
         {pages.map((pg, i) => (
           <PagePreview key={i} page={pg} />

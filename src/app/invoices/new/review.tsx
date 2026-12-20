@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { PagePreview } from '@/components/page-preview';
 import { ui } from '@/components/ui';
@@ -58,11 +59,14 @@ type Props = {
   initial: InvoiceDraft;
   notice: string | null;
   sourcePath: string | null;
-  onStartOver: () => void;
+  onStartOver?: () => void;
+  // Edit mode for an already issued invoice: saves changes to that invoice instead of creating one.
+  revise?: (draft: InvoiceDraft) => Promise<{ error: string }>;
+  cancelHref?: string;
 };
 
 // Review and edit the details, preview them in the saved template, then issue the invoice.
-export function Review({ template, business, initial, notice, sourcePath, onStartOver }: Props) {
+export function Review({ template, business, initial, notice, sourcePath, onStartOver, revise, cancelHref }: Props) {
   const [draft, setDraft] = useState<InvoiceDraft>(initial);
   const [view, setView] = useState<'edit' | 'preview'>('edit');
   // One key per screen visit: saving twice with the same key can only ever create one invoice.
@@ -106,14 +110,16 @@ export function Review({ template, business, initial, notice, sourcePath, onStar
     setSaving(true);
     setSaveError(null);
     try {
-      const result = await saveInvoiceAction({ draft: computed, sourcePath, clientKey });
+      const result = revise
+        ? await revise(computed)
+        : await saveInvoiceAction({ draft: computed, sourcePath, clientKey });
       // On success the server redirects to the saved invoice, so the button stays locked.
       if (result?.error) {
         setSaveError(result.error);
         setSaving(false);
       }
     } catch {
-      setSaveError('The invoice could not be saved. Check your connection and try again.');
+      setSaveError(revise ? 'The changes could not be saved. Check your connection and try again.' : 'The invoice could not be saved. Check your connection and try again.');
       setSaving(false);
     }
   }
@@ -134,17 +140,21 @@ export function Review({ template, business, initial, notice, sourcePath, onStar
         <div className='grid gap-3 sm:grid-cols-2'>
           <button type='button' disabled={saving} onClick={() => setView('edit')} className={ui.secondary}>Back to Edit</button>
           <button type='button' disabled={saving} onClick={finish} className={ui.primary}>
-            {saving ? 'Saving...' : 'Finish and Save Invoice'}
+            {saving ? 'Saving...' : revise ? 'Save Changes' : 'Finish and Save Invoice'}
           </button>
         </div>
-        <p className={ui.notice}>The unique QR code is created when you save. It appears on the saved invoice.</p>
+        <p className={ui.notice}>
+          {revise
+            ? 'Saving updates this same invoice. Its QR code stays the same and the QR is not shown in this preview.'
+            : 'The unique QR code is created when you save. It appears on the saved invoice.'}
+        </p>
       </main>
     );
   }
 
   return (
     <main className='mx-auto max-w-xl space-y-5 p-6'>
-      <h1 className='text-2xl font-semibold'>Review invoice details</h1>
+      <h1 className='text-2xl font-semibold'>{revise ? 'Edit invoice' : 'Review invoice details'}</h1>
       {notice && <p className={ui.notice}>{notice}</p>}
       {draft.flags.length > 0 && (
         <p className='rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800'>
@@ -157,7 +167,7 @@ export function Review({ template, business, initial, notice, sourcePath, onStar
 
       <section className={`${ui.card} space-y-3`}>
         <h2 className='font-semibold'>Invoice</h2>
-        <Field label='Invoice number (leave blank to create one)' value={draft.invoiceNumber} onChange={(v) => set((d) => ({ ...d, invoiceNumber: v }), 'invoiceNumber')} flagged={flagged('invoiceNumber')} />
+        <Field label={revise ? 'Invoice number' : 'Invoice number (leave blank to create one)'} value={draft.invoiceNumber} onChange={(v) => set((d) => ({ ...d, invoiceNumber: v }), 'invoiceNumber')} flagged={flagged('invoiceNumber')} />
         <Field
           label='Invoice date'
           type='date'
@@ -250,7 +260,11 @@ export function Review({ template, business, initial, notice, sourcePath, onStar
       </section>
 
       <div className='grid gap-3 sm:grid-cols-2'>
-        <button type='button' onClick={onStartOver} className={ui.secondary}>Start over</button>
+        {cancelHref ? (
+          <Link href={cancelHref} className={`${ui.secondary} block text-center`}>Cancel</Link>
+        ) : (
+          <button type='button' onClick={onStartOver} className={ui.secondary}>Start over</button>
+        )}
         <button type='button' onClick={() => setView('preview')} className={ui.primary}>Preview invoice</button>
       </div>
     </main>
