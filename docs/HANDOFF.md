@@ -1,6 +1,6 @@
 # Invoice AI - Handoff
 
-Last updated: 2026-12-20. Latest feature: **Transaction extraction for later uploads**.
+Last updated: 2026-12-20. Latest feature: **Create New Invoice flow (upload or manual, review, preview)**.
 Repo: `jahswill604/invoice-ai` (branch `main`). Keep this file in `docs/HANDOFF.md` and add a new entry under "Feature log" after every feature.
 
 ## 1. The idea
@@ -44,24 +44,23 @@ Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, 
 5. AI layout analysis of the first sample invoice. Needs `ANTHROPIC_API_KEY`.
 6. Visual invoice designer with Finish and Save Template (details in earlier commits and `designer.tsx`).
 7. Edit saved template: `/designer?edit=1` loads the default template via `joinTemplate`, no AI call; Edit Template button on the dashboard; saving updates in place and keeps the original source file. Issued invoices keep their own snapshot.
-8. **Transaction extraction (this feature)** - see section 6.
+8. Transaction extraction (`src/lib/ai/transaction-extraction.ts`): details-only prompt, safe mapping into `InvoiceDraft`, flags, discrepancy check, tests.
+9. **Create New Invoice flow (this feature)** - see section 6.
 
-## 6. Just made (feature 8)
-`src/lib/ai/transaction-extraction.ts` + `transaction-extraction.test.ts` (pure logic, no UI yet).
-- `extractTransaction(file, customColumns)` sends the upload to the model with a details-only prompt. Returns `{ ok: true, draft, issues }` or `{ ok: false, message }` (AI off, AI error, unreadable answer) so the UI can fall back to manual entry.
-- `customColumnsOf(template)` lists the saved template's custom columns; the model fills those under `extra[columnId]`, unknown keys are dropped.
-- `draftFromExtraction` builds an `InvoiceDraft` through `normalizeDraft`, sets `calc.auto = true`, stores the printed totals in `sourceTotals`, then runs `finalizeDraft`. `findDiscrepancies` reports any difference from the printed totals (nothing is silently changed).
-- Never invent: blanks stay blank and are added to `flags` (`customer.name`, `invoiceDate`, `items.N.description`, `items.N.amount` when the file's line amount disagrees with qty x rate, plus the model's own `unsure` list). Known gap: `InvoiceDraft.invoiceDate` cannot be empty, so an unreadable date becomes today and is flagged `invoiceDate`; the preview must highlight it.
-- Never touches the saved template. Not run: tests were written without being executed.
+## 6. Just made (feature 9)
+- `/invoices/new` (`new-invoice.tsx`, `review.tsx`): choose upload or a blank invoice. Upload goes to `POST /api/invoices/extract` (`src/app/api/invoices/extract/route.ts`): stores the file at `<user_id>/transactions/<uuid>.<ext>`, reads the saved default template (read-only), runs `extractTransaction`. If AI is off or fails, the user lands on a blank invoice with a notice.
+- Review screen: customer, items (add/remove, custom columns), date, currency, auto or manual calculation (tax and discount as percent or amount), payment, notes. Flagged fields are amber and clear when edited. Live warnings from `findDiscrepancies`. `reindexFlags` (`src/lib/invoice/flags.ts`, tested) keeps flags right when an item is removed.
+- Preview draws the saved template with the data via `PagePreview` (`src/components/page-preview.tsx`, SVG from `layoutInvoice`, same output the PDF will use). Buttons: Back to Edit, Finish and Save Invoice (disabled: saving is not built yet).
+- The extract route returns `path` of the stored upload, but the client does not keep it yet. The save feature must carry it through to the invoice files record.
+- Dashboard: Create New Invoice and Upload Existing Invoice both open `/invoices/new`.
+- Not run, not tested in a browser. The QR shows as a placeholder box in the preview until save.
 
 ## 7. Next steps (in order)
-1. Create-invoice flow: a "Create New Invoice" page with upload or manual entry (`emptyDraft`). Server action stores the upload at `<user_id>/transactions/<uuid>.<ext>` (check with `detectFileKind`), calls `extractTransaction(file, customColumnsOf(template))`, then opens the preview. Show `flags` as highlighted fields and `issues` as a review banner.
-2. Preview with the saved template (`layoutInvoice` + `buildInvoiceData`), editable fields, add/remove items, auto/manual calc toggle, notes. Buttons: Back to Edit, Finish and Save Invoice. Nothing is saved before confirm.
-3. On save: unique invoice ID plus unpredictable `qr_token` (database default exists), QR via `qr.ts`, `template_snapshot_json` copied from the template, no private data in the QR URL. Saving twice must not create a duplicate.
-4. Public `/verify/[token]` page using the `verify_invoice` database function.
-5. PDF download and print, invoice history (search, filter, delete with confirmation), business settings.
-6. Designer extras: merge/split cells, per-cell borders, pinch zoom.
-7. End-to-end test of the 17-step scenario in the spec, deployment docs, polish.
+1. Save invoice: `saveInvoiceAction({ draft, sourcePath })`. Re-validate on the server with `normalizeDraft` and `ensureTotals`, reject a missing customer name or invalid date, create the invoice number if blank, copy the template into the invoice snapshot, let the database default create `qr_token`, record the original upload (check `supabase/migrations` for exact column names). Guard against double taps creating duplicates. Wire the Finish button and keep `path` in client state.
+2. Saved invoice page with its own QR (`qr.ts`) and the public `/verify/[token]` page using the `verify_invoice` database function.
+3. PDF download and print, invoice history (search, filter, delete with confirmation), business settings.
+4. Designer extras: merge/split cells, per-cell borders, pinch zoom.
+5. End-to-end test of the 17-step scenario in the spec, deployment docs, polish.
 
 ## 8. Environment variables
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL`. Never commit real values.
