@@ -10,8 +10,8 @@ import { Review } from './review';
 const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED = ['jpg', 'jpeg', 'png', 'pdf'];
 
-type Start = { draft: InvoiceDraft; notice: string | null };
-type Payload = { ok?: boolean; draft?: unknown; message?: string; error?: string };
+type Start = { draft: InvoiceDraft; notice: string | null; sourcePath: string | null };
+type Payload = { ok?: boolean; draft?: unknown; message?: string; error?: string; path?: string };
 
 function localToday(): string {
   const d = new Date();
@@ -40,6 +40,7 @@ export function NewInvoice({ template, business }: { template: TemplateDoc; busi
         business={business}
         initial={start.draft}
         notice={start.notice}
+        sourcePath={start.sourcePath}
         onStartOver={() => {
           setStart(null);
           setFile(null);
@@ -68,8 +69,8 @@ export function NewInvoice({ template, business }: { template: TemplateDoc; busi
     setFile(picked);
   }
 
-  function manual(notice: string | null) {
-    setStart({ draft: emptyDraft('NGN', localToday()), notice });
+  function manual(notice: string | null, sourcePath: string | null) {
+    setStart({ draft: emptyDraft('NGN', localToday()), notice, sourcePath });
   }
 
   function extract() {
@@ -96,16 +97,17 @@ export function NewInvoice({ template, business }: { template: TemplateDoc; busi
       } catch {
         // fall through to the generic error
       }
+      const path = typeof payload.path === 'string' ? payload.path : null;
       if (request.status === 200 && payload.ok) {
         const draft = normalizeDraft(payload.draft, localToday());
         if (draft) {
-          setStart({ draft, notice: null });
+          setStart({ draft, notice: null, sourcePath: path });
           return;
         }
       }
       if (request.status === 200 && payload.ok === false) {
         setPhase('idle');
-        manual(payload.message ?? 'We could not read this file. You can enter the details by hand.');
+        manual(payload.message ?? 'We could not read this file. You can enter the details by hand.', path);
         return;
       }
       setPhase('idle');
@@ -180,7 +182,7 @@ export function NewInvoice({ template, business }: { template: TemplateDoc; busi
 
       <section className={`${ui.card} space-y-3`}>
         <h2 className='font-semibold'>Or enter the details yourself</h2>
-        <button type='button' disabled={busy} onClick={() => manual(null)} className={ui.secondary}>
+        <button type='button' disabled={busy} onClick={() => manual(null, null)} className={ui.secondary}>
           Start a blank invoice
         </button>
       </section>

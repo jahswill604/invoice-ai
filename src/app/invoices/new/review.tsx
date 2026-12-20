@@ -8,6 +8,8 @@ import { reindexFlags } from '@/lib/invoice/flags';
 import { blankItem, buildInvoiceData } from '@/lib/invoice/invoice-data';
 import { layoutInvoice } from '@/lib/invoice/layout';
 import type { InvoiceDraft, LineItem, MoneyMode, Party, TableElement, TemplateDoc } from '@/lib/invoice/types';
+import { uuid } from '@/lib/invoice/util';
+import { saveInvoiceAction } from './actions';
 
 function Field(props: {
   label: string;
@@ -55,13 +57,18 @@ type Props = {
   business: Party;
   initial: InvoiceDraft;
   notice: string | null;
+  sourcePath: string | null;
   onStartOver: () => void;
 };
 
-// Review and edit the details, then preview them in the saved template. Nothing is saved from this screen yet.
-export function Review({ template, business, initial, notice, onStartOver }: Props) {
+// Review and edit the details, preview them in the saved template, then issue the invoice.
+export function Review({ template, business, initial, notice, sourcePath, onStartOver }: Props) {
   const [draft, setDraft] = useState<InvoiceDraft>(initial);
   const [view, setView] = useState<'edit' | 'preview'>('edit');
+  // One key per screen visit: saving twice with the same key can only ever create one invoice.
+  const [clientKey] = useState(() => uuid());
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const computed = useMemo(() => ensureTotals(draft), [draft]);
   const discrepancies = useMemo(() => findDiscrepancies(computed), [computed]);
@@ -94,6 +101,23 @@ export function Review({ template, business, initial, notice, onStartOver }: Pro
   const toggleAuto = (on: boolean) =>
     setDraft((d) => (on ? { ...d, calc: { ...d.calc, auto: true } } : { ...ensureTotals(d), calc: { ...d.calc, auto: false } }));
 
+  async function finish() {
+    if (saving) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const result = await saveInvoiceAction({ draft: computed, sourcePath, clientKey });
+      // On success the server redirects to the saved invoice, so the button stays locked.
+      if (result?.error) {
+        setSaveError(result.error);
+        setSaving(false);
+      }
+    } catch {
+      setSaveError('The invoice could not be saved. Check your connection and try again.');
+      setSaving(false);
+    }
+  }
+
   if (view === 'preview') {
     return (
       <main className='mx-auto max-w-3xl space-y-4 p-6'>
@@ -106,11 +130,14 @@ export function Review({ template, business, initial, notice, onStartOver }: Pro
             <PagePreview key={i} page={pg} />
           ))}
         </div>
+        {saveError && <p className={ui.error} role='alert'>{saveError}</p>}
         <div className='grid gap-3 sm:grid-cols-2'>
-          <button type='button' onClick={() => setView('edit')} className={ui.secondary}>Back to Edit</button>
-          <button type='button' disabled className={ui.primary}>Finish and Save Invoice</button>
+          <button type='button' disabled={saving} onClick={() => setView('edit')} className={ui.secondary}>Back to Edit</button>
+          <button type='button' disabled={saving} onClick={finish} className={ui.primary}>
+            {saving ? 'Saving...' : 'Finish and Save Invoice'}
+          </button>
         </div>
-        <p className={ui.notice}>Saving, the unique QR code and PDF download are the next updates. Nothing has been saved yet.</p>
+        <p className={ui.notice}>The unique QR code is created when you save. It appears on the saved invoice.</p>
       </main>
     );
   }
@@ -130,7 +157,7 @@ export function Review({ template, business, initial, notice, onStartOver }: Pro
 
       <section className={`${ui.card} space-y-3`}>
         <h2 className='font-semibold'>Invoice</h2>
-        <Field label='Invoice number' value={draft.invoiceNumber} onChange={(v) => set((d) => ({ ...d, invoiceNumber: v }), 'invoiceNumber')} flagged={flagged('invoiceNumber')} />
+        <Field label='Invoice number (leave blank to create one)' value={draft.invoiceNumber} onChange={(v) => set((d) => ({ ...d, invoiceNumber: v }), 'invoiceNumber')} flagged={flagged('invoiceNumber')} />
         <Field
           label='Invoice date'
           type='date'
