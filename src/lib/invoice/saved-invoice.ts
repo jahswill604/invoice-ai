@@ -3,6 +3,7 @@ import { layoutInvoice, type LaidOutPage } from './layout';
 import { qrModules } from './qr';
 import { invoiceDataFromRow, type StoredInvoice } from './stored';
 import { normalizeTemplate } from './validate';
+import { addVoidMark } from './void-mark';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: string) => UUID.test(v);
@@ -25,7 +26,7 @@ export function siteBase(h: { get(name: string): string | null }): string {
 }
 
 // Loads one of the signed-in user own invoices and lays it out from its own saved snapshot.
-// The page and the PDF both use this, so they always match.
+// The page and the PDF both use this, so they always match. A void invoice gets a VOID strip.
 export async function loadSavedInvoice(
   supabase: SupabaseClient,
   userId: string,
@@ -44,9 +45,10 @@ export async function loadSavedInvoice(
   const template = normalizeTemplate(row.template_snapshot_json);
   if (!template) throw new Error('This invoice design could not be read.');
   const link = `${base}/verify/${row.qr_token}`;
-  const pages = layoutInvoice(template.template, invoiceDataFromRow(row), {
+  const laidOut = layoutInvoice(template.template, invoiceDataFromRow(row), {
     qr: qrModules(link),
     designMode: false,
   });
+  const pages = row.status === 'void' ? addVoidMark(laidOut) : laidOut;
   return { row, pages, link };
 }
