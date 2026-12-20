@@ -1,6 +1,6 @@
 # Invoice AI - Handoff
 
-Last updated: 2026-12-20. Latest feature: **Invoice history page + recent invoices on the dashboard** (feature 12).
+Last updated: 2026-12-20. Latest feature: **Void / revoke an invoice** (feature 13).
 Repo: `jahswill604/invoice-ai` (branch `main`). Keep this file in `docs/HANDOFF.md` and add a new entry under "Feature log" after every feature.
 
 ## 1. The idea
@@ -37,8 +37,9 @@ Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, 
 - `src/app/designer/` - `page.tsx`, `designer.tsx`, `actions.ts`.
 - `src/app/*` - sign-in, forgot/reset password, onboarding, upload, designer, dashboard.
 - `src/app/invoices/page.tsx` (history), `invoices/new/` (`new-invoice.tsx`, `review.tsx`, `actions.ts`), `invoices/[id]/page.tsx` (saved invoice, QR, Download/Print buttons), `api/invoices/[id]/pdf` (PDF route, `?inline=1` to open in the browser for print), `api/invoices/extract/route.ts`, `verify/[token]/page.tsx` (public; `/verify` is outside the proxy matcher).
+- `src/app/invoices/[id]/actions.ts` (`voidInvoiceAction`), `void-button.tsx` (client, two-step confirm).
 - `src/lib/invoice/prepare-save.ts`, `stored.ts` (`invoiceDataFromRow`), `flags.ts`.
-- `supabase/migrations` 000001-000004. Private storage bucket `invoice-uploads`; first-invoice samples at `<user_id>/samples/<uuid>.<ext>`. Bucket `invoice-pdfs` exists but PDFs are generated on request, not stored.
+- `supabase/migrations` 000001-000005. Private storage bucket `invoice-uploads`; first-invoice samples at `<user_id>/samples/<uuid>.<ext>`. Bucket `invoice-pdfs` exists but PDFs are generated on request, not stored.
 
 ## 5. Feature log
 1. Project setup (Next.js, TypeScript, Tailwind, Vitest).
@@ -52,15 +53,20 @@ Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, 
 9. Create New Invoice flow: upload or blank invoice, AI extraction route, review form, preview in the saved template.
 10. Save invoice + QR + public verification (migrations `...000003` and `...000004` must be run).
 11. PDF download and print: `GET /api/invoices/[id]/pdf` (found already in the repo and wired to Download PDF / Print on `/invoices/[id]`; this handoff had not recorded it). Not reviewed in detail or run.
-12. **Invoice history (this feature)**:
+12. Invoice history:
     - `/invoices`: lists the signed-in user's invoices, newest first (max 200): invoice number, customer, total, invoice date, created date, status, QR status. Search by invoice number or customer; filter All / Issued / Void. Open, Download, Print per row. Empty states for no invoices and no matches.
     - Search runs in code, not in the database query, so typed text can never change the query (best practice for user input).
     - Dashboard: "Recent invoices" (latest 3) and "View All Invoices" now link to `/invoices`.
-    - Delete is deliberately NOT built: deleting an issued invoice would break its QR verification. Use void/revoke instead (see next steps).
+    - Delete is deliberately NOT built: deleting an issued invoice would break its QR verification. Use void/revoke instead.
     - Tests added (not run): `history.test.ts`. Not run or tested in a browser.
+13. **Void / revoke (this feature)**:
+    - Migration `20261220000005_verify_void.sql` (RUN IT): `verify_invoice` used to return only `status = 'issued'`, so a voided invoice would have shown "not found". It now also returns `void` invoices (never drafts), so the QR page shows Revoked.
+    - `voidInvoiceAction`: signed-in owner only (`user_id` check plus row level security), sets `status = 'void'` and `verification_status = 'revoked'`, only on an issued invoice. Safe to repeat (voiding twice changes nothing). The `qr_token` never changes.
+    - `/invoices/[id]`: "Void invoice" button with a two-step confirmation; a void invoice shows a notice and no button. Voiding cannot be undone in the app.
+    - Not done: a "VOID" mark on the PDF of a void invoice; the PDF still downloads normally. Not run or tested in a browser; no new unit tests (it is a database action).
 
 ## 6. Next steps (in order)
-1. Void / revoke an invoice (sets `status` void and `verification_status` revoked, with confirmation; the verify page already shows revoked). Replaces "delete".
+1. Optional: "VOID" watermark on the PDF and preview of a void invoice.
 2. Editing an issued invoice (revision): must keep its `qr_token` and never create a duplicate; reprints keep the original verification identity.
 3. Business settings page: name, phone, address, logo, `show_customer_on_verify` switch.
 4. Notification / status layer from the back-end diagram (Uploaded, Processing, Completed, Error): decide whether it is needed for the MVP.
