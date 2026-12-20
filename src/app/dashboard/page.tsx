@@ -6,8 +6,8 @@ import { ui } from '@/components/ui';
 
 // Items without a link are built in later stages.
 const ACTIONS: { label: string; href?: string }[] = [
-  { label: 'Create New Invoice' },
-  { label: 'Upload Existing Invoice' },
+  { label: 'Create New Invoice', href: '/invoices/new' },
+  { label: 'Upload Existing Invoice', href: '/invoices/new' },
   { label: 'Customize Invoice Template', href: '/designer?edit=1' },
   { label: 'View All Invoices' },
   { label: 'Business Settings' },
