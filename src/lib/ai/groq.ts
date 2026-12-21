@@ -1,8 +1,10 @@
 // Server only. This file reads a secret key, so never import it from a client component.
 
 const API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const DEFAULT_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
-// Groq accepts base64 images up to 4 MB per request. Stay safely below that.
+// Groq retired the Llama 4 vision models (that caused error 404). Qwen 3.8 is the current vision model.
+// Check https://console.groq.com/docs/vision if this ever returns 404 again.
+const DEFAULT_MODEL = 'qwen/qwen3.8-27b';
+// Stay safely below Groq's image size limits.
 const MAX_IMAGE_BYTES = 3_000_000;
 
 export type GroqFile = { mime: string; bytes: Uint8Array };
@@ -27,7 +29,7 @@ export function isGroqConfigured(): boolean {
 export async function askGroq(opts: {
   system: string;
   instruction: string;
-  file: GroqFile;
+  file: { mime: string; bytes: Uint8Array };
   maxTokens?: number;
   timeoutMs?: number;
 }): Promise<string> {
@@ -43,6 +45,9 @@ export async function askGroq(opts: {
     throw new GroqError('unsupported', 'This image is too large for the AI reader. Please upload a smaller photo.');
   }
 
+  const model = process.env.GROQ_MODEL || DEFAULT_MODEL;
+  // Qwen 3 models: switch thinking off (faster, no <think> text in the answer) and ask for JSON only.
+  const qwen = model.startsWith('qwen/qwen3');
   const dataUrl = `data:${opts.file.mime};base64,${Buffer.from(opts.file.bytes).toString('base64')}`;
 
   let res: Response;
@@ -51,9 +56,10 @@ export async function askGroq(opts: {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
       body: JSON.stringify({
-        model: process.env.GROQ_MODEL || DEFAULT_MODEL,
+        model,
         temperature: 0,
         max_completion_tokens: Math.min(opts.maxTokens ?? 8000, 8000),
+        ...(qwen ? { reasoning_effort: 'none', response_format: { type: 'json_object' } } : {}),
         messages: [
           { role: 'system', content: opts.system },
           {
