@@ -1,4 +1,8 @@
 // Server only. This file reads a secret key, so never import it from a client component.
+// It is the single door to the AI service. It uses Groq when GROQ_API_KEY is set
+// (unless AI_PROVIDER=anthropic), and Anthropic otherwise. File name kept so no other file changes.
+
+import { GroqError, askGroq, isGroqConfigured } from './groq';
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
@@ -8,7 +12,7 @@ export type AiFile = { mime: AiMime; bytes: Uint8Array };
 
 export class AiNotConfiguredError extends Error {
   constructor() {
-    super('ANTHROPIC_API_KEY is not set.');
+    super('No AI key is set (GROQ_API_KEY or ANTHROPIC_API_KEY).');
     this.name = 'AiNotConfiguredError';
   }
 }
@@ -22,8 +26,22 @@ export class AiRequestError extends Error {
   }
 }
 
+// The file cannot be read by the current provider (for example a PDF with Groq). The message is safe to show.
+export class AiUnsupportedFileError extends AiRequestError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AiUnsupportedFileError';
+  }
+}
+
+function provider(): 'groq' | 'anthropic' {
+  const chosen = process.env.AI_PROVIDER;
+  if (chosen === 'groq' || chosen === 'anthropic') return chosen;
+  return isGroqConfigured() ? 'groq' : 'anthropic';
+}
+
 export function isAiConfigured(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY);
+  return provider() === 'groq' ? isGroqConfigured() : Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
 // Sends one invoice file and one instruction, and returns the model's text answer.
@@ -34,6 +52,19 @@ export async function askAboutFile(opts: {
   maxTokens?: number;
   timeoutMs?: number;
 }): Promise<string> {
+  if (provider() === 'groq') {
+    try {
+      return await askGroq(opts);
+    } catch (error) {
+      if (error instanceof GroqError) {
+        if (error.kind === 'not_configured') throw new AiNotConfiguredError();
+        if (error.kind === 'unsupported') throw new AiUnsupportedFileError(error.message);
+        throw new AiRequestError(error.message, error.status);
+      }
+      throw error;
+    }
+  }
+
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new AiNotConfiguredError();
 

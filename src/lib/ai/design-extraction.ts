@@ -1,7 +1,13 @@
 import { TOKENS, defaultTemplate } from '../invoice/defaults';
 import type { TemplateDoc } from '../invoice/types';
 import { normalizeTemplate } from '../invoice/validate';
-import { AiNotConfiguredError, AiRequestError, askAboutFile, type AiFile } from './anthropic';
+import {
+  AiNotConfiguredError,
+  AiRequestError,
+  AiUnsupportedFileError,
+  askAboutFile,
+  type AiFile,
+} from './anthropic';
 import { parseModelJson } from './json';
 
 export type AnalysisResult = {
@@ -80,6 +86,9 @@ export async function analyseSample(file: AiFile): Promise<AnalysisResult> {
   } catch (error) {
     if (error instanceof AiNotConfiguredError) {
       return fallback('AI analysis is not switched on yet, so the standard layout is shown.');
+    }
+    if (error instanceof AiUnsupportedFileError) {
+      return fallback(`${error.message} The standard layout is shown for now.`);
     }
     if (error instanceof AiRequestError) {
       return fallback('The AI analysis could not finish, so the standard layout is shown. You can try again later.');
