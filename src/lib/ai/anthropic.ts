@@ -77,14 +77,13 @@ function translateError(error: unknown): unknown {
 }
 
 // Step 1 of the design read: the "eyes". When Cloudflare is set up, the Cloudflare vision model looks at the file.
-// Otherwise the normal provider does. json: false asks for a plain written answer (only honoured by Cloudflare).
+// Otherwise the normal provider does.
 export async function askVision(opts: {
   system: string;
   instruction: string;
   file: AiFile;
   maxTokens?: number;
   timeoutMs?: number;
-  json?: boolean;
 }): Promise<string> {
   if (!isCloudflareConfigured()) return askAboutFile(opts);
   try {

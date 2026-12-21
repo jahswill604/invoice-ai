@@ -22,14 +22,13 @@ export function isCloudflareConfigured(): boolean {
 }
 
 // Sends one invoice image and one instruction, and returns the model's text answer.
-// json: true (default) is for steps that must return JSON. json: false lets the model answer in plain prose.
+// The answer may be JSON or plain prose, depending on the instruction.
 export async function askCloudflare(opts: {
   system: string;
   instruction: string;
   file: { mime: string; bytes: Uint8Array };
   maxTokens?: number;
   timeoutMs?: number;
-  json?: boolean;
 }): Promise<string> {
   const account = process.env.CLOUDFLARE_ACCOUNT_ID;
   const token = process.env.CLOUDFLARE_API_TOKEN;
@@ -45,7 +44,6 @@ export async function askCloudflare(opts: {
 
   const model = process.env.CLOUDFLARE_VISION_MODEL || DEFAULT_MODEL;
   const url = `data:${opts.file.mime};base64,${Buffer.from(opts.file.bytes).toString('base64')}`;
-  const wantJson = opts.json !== false;
 
   let res: Response;
   try {
@@ -85,7 +83,5 @@ export async function askCloudflare(opts: {
   const content = json?.choices?.[0]?.message?.content;
   const text = typeof content === 'string' ? content : '';
   if (!text.trim()) throw new CloudflareAiError('request', 'The AI service returned an empty answer.');
-  // wantJson is only a hint for callers; parseModelJson later strips code fences around JSON.
-  void wantJson;
   return text;
 }
