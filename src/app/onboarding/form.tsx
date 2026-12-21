@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
+import { createBusinessAction } from './actions';
 import { ui } from '@/components/ui';
 
 const STEPS = [
@@ -47,24 +47,12 @@ export function OnboardingForm() {
 
   async function save() {
     setBusy(true);
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      router.replace('/sign-in');
-      return;
-    }
-    const { error: insertError } = await supabase.from('businesses').insert({
-      user_id: user.id,
-      business_name: values.businessName.trim(),
-      phone: values.phone.trim(),
-      address: values.address.trim(),
-    });
-    // 23505 means the business already exists (double tap or second tab): carry on.
-    if (insertError && insertError.code !== '23505') {
+    const result = await createBusinessAction(values).catch(() => ({
+      error: 'We could not save your details. Please try again.',
+    }));
+    if ('error' in result) {
       setBusy(false);
-      setError('We could not save your details. Please try again.');
+      setError(result.error);
       return;
     }
     router.replace('/upload');

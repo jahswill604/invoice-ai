@@ -1,6 +1,6 @@
 # Invoice AI - Handoff
 
-Last updated: 2026-12-20. Latest feature: **VOID strip on invoices + manual end-to-end test list** (feature 16).
+Last updated: 2026-12-21. Latest: **Clerk sign-in, first real build and test run** (feature 17).
 Repo: `jahswill604/invoice-ai` (branch `main`). Keep this file in `docs/HANDOFF.md` and add a new entry under "Feature log" after every feature.
 
 ## 1. The idea
@@ -24,7 +24,7 @@ Full spec: the original project prompt (sections 1-18) and the two flow diagrams
 Premium SaaS: clean white background, subtle blue accents (blue-600), rounded cards, clear type, mobile first, useful empty states, clear success and error messages. Shared Tailwind class helpers are in `src/components/ui` (`ui.card`, `ui.primary`, `ui.secondary`, `ui.notice`, `ui.error`). The invoice designer is the central feature. The Front-End flow diagram shows the "Template Studio": canvas on the left, a tool list on the right (Edit Text, Add Row, Remove Row, Add Column, Remove Column, Change Colors, Move Sections, Add Logo, Edit QR Area).
 
 ## 4. Architecture
-Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, Storage), Vitest. Next.js 16 style: `src/proxy.ts` refreshes the session.
+Next.js (App Router) + React + TypeScript + Tailwind, Clerk (sign-in), Supabase (Postgres, Storage), Vitest. Next.js 16 style: `src/proxy.ts` refreshes the session.
 - `src/lib/invoice/types.ts` - TemplateDoc (page, theme, elements: text, box, image, qr, table), InvoiceDraft, InvoiceData.
 - `src/lib/invoice/validate.ts` - `normalizeTemplate` (makes ANY template safe), `splitTemplate` / `joinTemplate` (DB stores structure, styling, table separately).
 - `src/lib/invoice/defaults.ts` - page sizes, field tokens such as `{{customer.name}}`, `defaultTemplate()`.
@@ -42,7 +42,7 @@ Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, 
 - `src/lib/invoice/prepare-save.ts`, `flags.ts`.
 - `src/lib/invoice/void-mark.ts` (`addVoidMark`, tested in `void-mark.test.ts`; applied inside `loadSavedInvoice`). `docs/E2E-TEST.md`: manual test list.
 - `src/lib/business.ts` (`validateBusiness`, tested in `business.test.ts`), `src/app/settings/` (`page.tsx`, `form.tsx`, `actions.ts` = `saveBusinessSettingsAction`).
-- `supabase/migrations` 000001-000005. Private storage bucket `invoice-uploads`; first-invoice samples at `<user_id>/samples/<uuid>.<ext>`. Bucket `invoice-pdfs` exists but PDFs are generated on request, not stored.
+- `supabase/migrations/20261221053426_clerk_schema.sql` (applied; replaces 000001-000005, so feature log mentions of those are history). Private storage bucket `invoice-uploads`; first-invoice samples at `<user_id>/samples/<uuid>.<ext>`. Bucket `invoice-pdfs` exists but PDFs are generated on request, not stored.
 
 ## 5. Feature log
 1. Project setup (Next.js, TypeScript, Tailwind, Vitest).
@@ -84,13 +84,16 @@ Next.js (App Router) + React + TypeScript + Tailwind, Supabase (Postgres, Auth, 
     - `docs/E2E-TEST.md` (also attached): 30 manual checks on a phone, including a two-account security check. The original 17-step scenario was not available in chat, so it was written from this handoff and the flow diagrams; compare it with the spec.
     - Tests added (not run): `void-mark.test.ts`. Not run or tested in a browser.
 
+17. Clerk and first real run:
+    - Supabase Auth replaced by Clerk (`/sign-in`, `/sign-up`; `user_id` is the Clerk id). Password reset is inside Clerk's sign-in box.
+    - Fixed: missing packages (`pdf-lib`, `qrcode`), a text-measuring call that did not exist (would have crashed every preview and PDF), 10 MB uploads above the hosting limit (photos are now shrunk, PDFs up to 4 MB).
+    - Passed: tests (50), lint, type check, build, sample 2-page PDF with QR. NOT yet tried: sign-in, database, storage, AI reading.
+
 ## 6. Next steps (in order)
-1. Run the build checks, then the manual list in `docs/E2E-TEST.md`; fix what fails (highest value now).
-2. Optional: revision history (keep each previous version) and a "last edited" date on the invoice and verify page.
-3. Business logo in settings: NOT needed (designer Logo button does it).
-4. Notification / status layer from the back-end diagram (Uploaded, Processing, Completed, Error): decide whether it is needed for the MVP.
-5. Designer extras: merge/split cells, per-cell borders, pinch zoom.
-6. Deployment docs, polish.
+1. Connect Clerk and Supabase (docs/SETUP.md step 3).
+2. Run `docs/E2E-TEST.md` on the live site.
+3. Add `ANTHROPIC_API_KEY`.
+4. Optional: revision history, merge/split cells, per-cell borders, pinch zoom.
 
 ## 7. Environment variables
-`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL`. Never commit real values.
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_SITE_URL`, `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL`. Never commit real values.

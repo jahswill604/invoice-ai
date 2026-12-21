@@ -1,4 +1,5 @@
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+// Hosting rejects request bodies above about 4.5 MB, so larger photos are shrunk in the browser first.
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 export type FileKind = {
   mime: 'image/jpeg' | 'image/png' | 'application/pdf';

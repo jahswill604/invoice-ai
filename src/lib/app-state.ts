@@ -1,14 +1,14 @@
+import { auth } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 
 // Loads who is signed in, their business and their default template.
 // Pages use it to send people to the right step of setup.
 export async function getAppState() {
+  const { userId } = await auth();
+  if (!userId) redirect('/sign-in');
+  const user = { id: userId };
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect('/sign-in');
 
   const [businessResult, templateResult] = await Promise.all([
     supabase

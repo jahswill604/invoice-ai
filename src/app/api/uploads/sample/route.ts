@@ -1,3 +1,4 @@
+import { auth } from '@clerk/nextjs/server';
 import { createClient } from '@/lib/supabase/server';
 import { detectFileKind, MAX_UPLOAD_BYTES } from '@/lib/files';
 
@@ -9,11 +10,9 @@ function fail(status: number, error: string) {
 
 // Stores a first-invoice sample in the signed-in user's private folder.
 export async function POST(request: Request) {
+  const { userId } = await auth();
+  if (!userId) return fail(401, 'Please sign in again.');
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return fail(401, 'Please sign in again.');
 
   let form: FormData;
   try {
@@ -24,14 +23,14 @@ export async function POST(request: Request) {
   const file = form.get('file');
   if (!(file instanceof File)) return fail(400, 'No file was received.');
   if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) {
-    return fail(413, 'The file must be between 1 byte and 10 MB.');
+    return fail(413, 'The file must be between 1 byte and 4 MB.');
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const kind = detectFileKind(bytes);
   if (!kind) return fail(415, 'Only JPG, PNG and PDF files are accepted.');
 
-  const path = `${user.id}/samples/${crypto.randomUUID()}.${kind.ext}`;
+  const path = `${userId}/samples/${crypto.randomUUID()}.${kind.ext}`;
   const { error } = await supabase.storage
     .from('invoice-uploads')
     .upload(path, bytes, { contentType: kind.mime, upsert: false });

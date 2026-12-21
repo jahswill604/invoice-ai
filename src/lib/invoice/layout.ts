@@ -1,4 +1,5 @@
-import { Font, FontNames } from '@pdf-lib/standard-fonts';
+import { FontNames } from '@pdf-lib/standard-fonts';
+import { StandardFontEmbedder } from 'pdf-lib';
 import { pageDims } from './defaults';
 import { fillTokens, tokenValues } from './invoice-data';
 import type {
@@ -43,12 +44,12 @@ const FONT_NAMES = {
   Courier: { normal: FontNames.Courier, bold: FontNames.CourierBold },
 } as const;
 
-const fontCache = new Map<string, Font>();
-function getFont(family: FontFamily, weight: FontWeight): Font {
+const fontCache = new Map<string, StandardFontEmbedder>();
+function getFont(family: FontFamily, weight: FontWeight): StandardFontEmbedder {
   const key = `${family}-${weight}`;
   let font = fontCache.get(key);
   if (!font) {
-    font = Font.load(FONT_NAMES[family][weight]);
+    font = StandardFontEmbedder.for(FONT_NAMES[family][weight]);
     fontCache.set(key, font);
   }
   return font;

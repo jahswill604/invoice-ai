@@ -3,11 +3,12 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { ui } from '@/components/ui';
+import { MAX_UPLOAD_BYTES } from '@/lib/files';
+import { shrinkImage } from '@/lib/shrink-image';
 import { emptyDraft, normalizeDraft } from '@/lib/invoice/invoice-data';
 import type { InvoiceDraft, Party, TemplateDoc } from '@/lib/invoice/types';
 import { Review } from './review';
 
-const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED = ['jpg', 'jpeg', 'png', 'pdf'];
 
 type Start = { draft: InvoiceDraft; notice: string | null; sourcePath: string | null };
@@ -51,7 +52,7 @@ export function NewInvoice({ template, business }: { template: TemplateDoc; busi
     );
   }
 
-  function choose(event: React.ChangeEvent<HTMLInputElement>) {
+  async function choose(event: React.ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files?.[0];
     event.target.value = '';
     if (!picked) return;
@@ -60,13 +61,14 @@ export function NewInvoice({ template, business }: { template: TemplateDoc; busi
       setError('Please choose a JPG, JPEG, PNG or PDF file.');
       return;
     }
-    if (picked.size === 0 || picked.size > MAX_BYTES) {
-      setError('The file must be between 1 byte and 10 MB.');
+    const ready = await shrinkImage(picked).catch(() => picked);
+    if (ready.size === 0 || ready.size > MAX_UPLOAD_BYTES) {
+      setError(ext === 'pdf' ? 'PDF files must be 4 MB or smaller.' : 'This image could not be made small enough. Try another.');
       return;
     }
     setError(null);
     setProgress(0);
-    setFile(picked);
+    setFile(ready);
   }
 
   function manual(notice: string | null, sourcePath: string | null) {
@@ -144,7 +146,7 @@ export function NewInvoice({ template, business }: { template: TemplateDoc; busi
             className='flex w-full flex-col items-center gap-1 rounded-xl border-2 border-dashed border-blue-200 bg-blue-50/40 px-4 py-8 text-sm text-slate-700 hover:bg-blue-50'
           >
             <span className='font-semibold'>Choose a PDF, JPG or PNG</span>
-            <span className='text-xs text-slate-500'>Up to 10 MB</span>
+            <span className='text-xs text-slate-500'>PDFs up to 4 MB</span>
           </button>
         ) : (
           <div className='rounded-xl border border-slate-200 p-4'>

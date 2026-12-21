@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getAppState } from '@/lib/app-state';
-import { signOut } from '@/app/actions';
+import { SignOutButton } from '@clerk/nextjs';
 import { ui } from '@/components/ui';
 import { formatInvoiceMoney, invoiceCustomerName } from '@/lib/invoice/history';
 
@@ -53,11 +53,11 @@ export default async function DashboardPage() {
     <main className='mx-auto max-w-3xl space-y-6 p-6'>
       <header className='flex items-center justify-between'>
         <h1 className='text-2xl font-semibold'>{business.business_name}</h1>
-        <form action={signOut}>
-          <button type='submit' className='text-sm font-medium text-slate-600 hover:text-slate-900'>
+        <SignOutButton redirectUrl='/sign-in'>
+          <button type='button' className='text-sm font-medium text-slate-600 hover:text-slate-900'>
             Sign out
           </button>
-        </form>
+        </SignOutButton>
       </header>
 
       <section className='grid grid-cols-2 gap-4'>

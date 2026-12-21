@@ -1,3 +1,4 @@
+import { auth } from '@clerk/nextjs/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { pdfFilename } from '@/lib/invoice/filename';
@@ -11,14 +12,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   if (!isUuid(id)) return new Response('Not found', { status: 404 });
 
+  const { userId } = await auth();
+  if (!userId) return new Response('Please sign in again.', { status: 401 });
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return new Response('Please sign in again.', { status: 401 });
 
   try {
-    const saved = await loadSavedInvoice(supabase, user.id, id, siteBase(await headers()));
+    const saved = await loadSavedInvoice(supabase, userId, id, siteBase(await headers()));
     if (!saved) return new Response('Not found', { status: 404 });
     const bytes = await renderPdf(saved.pages, `Invoice ${saved.row.invoice_number}`);
     const inline = new URL(request.url).searchParams.get('inline') === '1';

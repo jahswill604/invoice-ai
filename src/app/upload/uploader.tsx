@@ -3,8 +3,9 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ui } from '@/components/ui';
+import { MAX_UPLOAD_BYTES } from '@/lib/files';
+import { shrinkImage } from '@/lib/shrink-image';
 
-const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED = ['jpg', 'jpeg', 'png', 'pdf'];
 
 function formatSize(bytes: number): string {
@@ -21,7 +22,7 @@ export function Uploader() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function choose(event: React.ChangeEvent<HTMLInputElement>) {
+  async function choose(event: React.ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files?.[0];
     event.target.value = '';
     if (!picked) return;
@@ -30,13 +31,14 @@ export function Uploader() {
       setError('Please choose a JPG, JPEG, PNG or PDF file.');
       return;
     }
-    if (picked.size === 0 || picked.size > MAX_BYTES) {
-      setError('The file must be between 1 byte and 10 MB.');
+    const ready = await shrinkImage(picked).catch(() => picked);
+    if (ready.size === 0 || ready.size > MAX_UPLOAD_BYTES) {
+      setError(ext === 'pdf' ? 'PDF files must be 4 MB or smaller.' : 'This image could not be made small enough. Try another.');
       return;
     }
     setError(null);
     setProgress(0);
-    setFile(picked);
+    setFile(ready);
   }
 
   function upload() {
@@ -91,7 +93,7 @@ export function Uploader() {
           className='flex w-full flex-col items-center gap-1 rounded-xl border-2 border-dashed border-blue-200 bg-blue-50/40 px-4 py-8 text-sm text-slate-700 hover:bg-blue-50'
         >
           <span className='font-semibold'>Upload Previous Invoice <span className='text-red-600'>*</span></span>
-          <span className='text-xs text-slate-500'>PDF, JPG or PNG, up to 10 MB</span>
+          <span className='text-xs text-slate-500'>PDF, JPG or PNG, PDFs up to 4 MB</span>
           <span className='mt-3 rounded-lg border border-blue-200 bg-white px-4 py-1.5 font-medium text-blue-600'>
             Choose File
           </span>

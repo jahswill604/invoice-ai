@@ -1,6 +1,6 @@
 # Invoice AI - Manual end-to-end test
 
-Run on a real phone after `npm run build` passes and migrations 000001-000005 are applied. Use two separate accounts (A and B) where noted. Tick each line. Write down anything that fails with the screen and the exact message.
+Run on a real phone after `npm run build` passes and the database migration is applied and Clerk is connected to Supabase. Use two separate accounts (A and B) where noted. Tick each line. Write down anything that fails with the screen and the exact message.
 
 Note: this list was written from the handoff and the two flow diagrams. The original numbered 17-step scenario was not available in the chat, so compare this list with it and add anything missing.
 

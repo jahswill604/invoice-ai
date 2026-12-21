@@ -18,7 +18,7 @@ describe('prepareInvoiceForSave', () => {
     if (r.ok) {
       expect(r.value.subtotal).toBe(3000);
       expect(r.value.grandTotal).toBe(3000);
-      expect(r.value.draft.totals.amountInWords).toContain('three thousand');
+      expect(r.value.draft.totals.amountInWords.toLowerCase()).toContain('three thousand');
     }
   });
 

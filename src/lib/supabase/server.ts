@@ -1,22 +1,11 @@
-import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
+import { auth } from '@clerk/nextjs/server';
+import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseEnv } from './env';
 
+// Every request carries the Clerk session token, so row level security knows who is asking.
+// Signed-out visitors send no token and can only call verify_invoice.
 export async function createClient() {
-  const cookieStore = await cookies();
   const { url, key } = getSupabaseEnv();
-  return createServerClient(url, key, {
-    cookies: {
-      getAll() {
-        return cookieStore.getAll();
-      },
-      setAll(list) {
-        try {
-          list.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
-        } catch {
-          // Called from a Server Component: the proxy refreshes the session instead.
-        }
-      },
-    },
-  });
+  const { getToken } = await auth();
+  return createSupabaseClient(url, key, { accessToken: async () => await getToken() });
 }
