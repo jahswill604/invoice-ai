@@ -6,9 +6,10 @@ import { ALIGNS, COLUMN_KEYS, COLUMN_KEY_LABELS, FONT_FAMILIES, SIZE_NAMES, TOKE
 import { PT_PER_MM, elementBox, layoutInvoice, textBaseline } from '@/lib/invoice/layout';
 import { MAX_IMAGE_CHARS } from '@/lib/invoice/validate';
 import {
-  addElement, clamp, duplicateElement, hitTest, moveItem, newColumn, newImage, newLine, newQr, newText,
+  addElement, clamp, duplicateElement, hitTest, moveItem, newImage, newLine, newQr, newText,
   patchElement, patchTable, removeElement, resizePatch, snap,
 } from '@/lib/invoice/editor';
+import { insertColumnAt, removeColumnAt } from '@/lib/invoice/columns';
 import type { Align, TableColumn, TableElement, TemplateDoc, TemplateElement } from '@/lib/invoice/types';
 import { ui } from '@/components/ui';
 import { saveTemplateAction } from './actions';
@@ -177,6 +178,8 @@ export function Designer(props: {
   }
 
   // Pointer handling: tap to select, drag to move, drag the corner dot to resize.
+  // The table is the exception: it is selected by a tap but never dragged or resized on the canvas.
+  // Its size changes only through the + and x buttons and the fields below the page.
   function pointMm(e: React.PointerEvent<SVGSVGElement>) {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
@@ -185,7 +188,7 @@ export function Designer(props: {
     if (preview) return;
     const p = pointMm(e);
     let hit: { id: string; mode: Drag['mode'] } | null = null;
-    if (selected) {
+    if (selected && selected.type !== 'table') {
       const b = elementBox(selected);
       if (Math.abs(p.x - (b.x + b.w)) <= HANDLE_MM && Math.abs(p.y - (b.y + b.h)) <= HANDLE_MM) {
         hit = { id: selected.id, mode: 'resize' };
@@ -201,6 +204,7 @@ export function Designer(props: {
     }
     const el = doc.elements.find((x) => x.id === hit!.id)!;
     setSelectedId(hit.id);
+    if (el.type === 'table') return;
     dragRef.current = { mode: hit.mode, id: hit.id, sx: p.x, sy: p.y, orig: elementBox(el), started: false };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -240,6 +244,44 @@ export function Designer(props: {
   const box = selected ? elementBox(selected) : null;
   const set = (id: string) => ({ onFocus: snapshot, id });
   const editing = props.mode === 'edit';
+
+  // Excel-style table controls drawn on the canvas: + between columns, x under each column, + and - for rows.
+  function tableControls() {
+    if (preview || selected?.type !== 'table' || !table || !box) return null;
+    const cols = table.columns;
+    const total = cols.reduce((s, c) => s + c.width, 0) || 100;
+    const xs = [box.x];
+    let acc = 0;
+    for (const c of cols) {
+      acc += c.width;
+      xs.push(box.x + (acc / total) * box.w);
+    }
+    const topY = Math.max(box.y - 5, 3.5);
+    const botY = Math.min(box.y + box.h + 5, H - 3.5);
+    const sideX = Math.min(box.x + box.w + 5, W - 3.5);
+    const act = (fn: () => void) => (e: React.PointerEvent<SVGGElement>) => {
+      e.stopPropagation();
+      fn();
+    };
+    const round = (cx: number, cy: number, fill: string, text: string, key: string, onPress: () => void, off?: boolean) => (
+      <g key={key} onPointerDown={off ? undefined : act(onPress)} opacity={off ? 0.35 : 1} style={{ cursor: 'pointer' }}>
+        <circle cx={cx} cy={cy} r={6} fill='transparent' />
+        <circle cx={cx} cy={cy} r={3.6} fill={fill} stroke='#ffffff' strokeWidth={0.6} />
+        <text x={cx} y={cy + 1.7} fontSize={5} textAnchor='middle' fill='#ffffff' pointerEvents='none'>{text}</text>
+      </g>
+    );
+    return (
+      <g>
+        {xs.map((x, i) => round(x, topY, '#2563eb', '+', `add${i}`, () => setColumns(insertColumnAt(cols, i), false), cols.length >= 12))}
+        {cols.map((c, i) => {
+          const cx = (xs[i] + xs[i + 1]) / 2;
+          return round(cx, botY, '#dc2626', 'x', `del${c.id}`, () => setColumns(removeColumnAt(cols, i), false), cols.length <= 1);
+        })}
+        {round(sideX, box.y + box.h - 3, '#2563eb', '+', 'rowadd', () => tableC({ minRows: Math.min(60, table.minRows + 1) }), table.minRows >= 60)}
+        {round(sideX, box.y + box.h - 10, '#dc2626', '-', 'rowdel', () => tableC({ minRows: Math.max(0, table.minRows - 1) }), table.minRows <= 0)}
+      </g>
+    );
+  }
 
   return (
     <main className='mx-auto max-w-3xl space-y-3 p-3'>
@@ -301,12 +343,17 @@ export function Designer(props: {
           {!preview && box && (
             <g pointerEvents='none'>
               <rect x={box.x} y={box.y} width={box.w} height={box.h} fill='none' stroke='#2563eb' strokeWidth={0.5} strokeDasharray='2 1' />
-              <circle cx={box.x + box.w} cy={box.y + box.h} r={2.5} fill='#2563eb' stroke='#ffffff' strokeWidth={0.6} />
+              {selected?.type !== 'table' && <circle cx={box.x + box.w} cy={box.y + box.h} r={2.5} fill='#2563eb' stroke='#ffffff' strokeWidth={0.6} />}
             </g>
           )}
+          {tableControls()}
         </svg>
         {!preview && (
-          <p className='mt-1 text-center text-xs text-slate-500'>Drag to move. Drag the blue dot to resize. Tap empty space to deselect.</p>
+          <p className='mt-1 text-center text-xs text-slate-500'>
+            {selected?.type === 'table'
+              ? 'Tap + to add a column there. Tap x to remove a column. Use + and - at the right edge for rows.'
+              : 'Drag to move. Drag the blue dot to resize. Tap the table to add or remove columns and rows. Tap empty space to deselect.'}
+          </p>
         )}
       </div>
 
@@ -411,12 +458,12 @@ export function Designer(props: {
                     <div className='flex gap-2'>
                       <button type='button' className={mini} disabled={i === 0} onClick={() => setColumns(moveItem(selected.columns, i, i - 1), false)}>Left</button>
                       <button type='button' className={mini} disabled={i === selected.columns.length - 1} onClick={() => setColumns(moveItem(selected.columns, i, i + 1), false)}>Right</button>
-                      <button type='button' className={mini} disabled={selected.columns.length <= 1} onClick={() => setColumns(selected.columns.filter((_, j) => j !== i), false)}>Remove</button>
+                      <button type='button' className={mini} disabled={selected.columns.length <= 1} onClick={() => setColumns(removeColumnAt(selected.columns, i), false)}>Remove</button>
                     </div>
                   </div>
                 );
               })}
-              <button type='button' className={btn} disabled={selected.columns.length >= 12} onClick={() => setColumns([...selected.columns, newColumn()], false)}>Add column</button>
+              <button type='button' className={btn} disabled={selected.columns.length >= 12} onClick={() => setColumns(insertColumnAt(selected.columns, selected.columns.length), false)}>Add column at the end</button>
 
               <div className='grid grid-cols-2 gap-2'>
                 <NumberField label='Blank rows' value={selected.minRows} min={0} max={60} onFocus={snapshot} onChange={(v) => tableL({ minRows: Math.round(v) })} />

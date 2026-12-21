@@ -91,7 +91,8 @@ export async function analyseSample(file: AiFile): Promise<AnalysisResult> {
       return fallback(`${error.message} The standard layout is shown for now.`);
     }
     if (error instanceof AiRequestError) {
-      return fallback('The AI analysis could not finish, so the standard layout is shown. You can try again later.');
+      // error.message is a short safe text such as "The AI service returned an error (401)." It never holds the response body.
+      return fallback(`The AI analysis could not finish (${error.message}) so the standard layout is shown. You can try again later.`);
     }
     throw error;
   }
