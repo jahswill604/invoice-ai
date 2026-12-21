@@ -1,6 +1,6 @@
 # Invoice AI - Handoff
 
-Last updated: 2026-12-21. Latest: **Groq AI provider for template layout extraction** (feature 19).
+Last updated: 2026-12-21. Latest: **Locked table, Excel-style column/row buttons, visible AI error code** (feature 20).
 Repo: `jahswill604/invoice-ai` (branch `main`). Keep this file in `docs/HANDOFF.md` and add a new entry under "Feature log" after every feature.
 
 ## 1. The idea
@@ -32,6 +32,7 @@ Next.js (App Router) + React + TypeScript + Tailwind, Clerk (sign-in), Supabase 
 - `src/lib/invoice/invoice-data.ts` - `normalizeDraft`, `fillTokens`, `tokenValues`.
 - `src/lib/invoice/calc.ts` (calculation engine), `layout.ts` (layout engine), `pdf.ts` (`renderPdf(pages, title)` with pdf-lib, server side), `qr.ts`.
 - `src/lib/invoice/editor.ts` - pure designer helpers. Tested in `editor.test.ts`.
+- `src/lib/invoice/columns.ts` (`insertColumnAt`, `removeColumnAt`, `rescaleWidths`; widths always sum to 100; tested in `columns.test.ts`).
 - `src/lib/invoice/saved-invoice.ts` - `loadSavedInvoice` (loads one own invoice and lays it out from its snapshot; used by the invoice page AND the PDF route), `siteBase`, `isUuid`.
 - `src/lib/invoice/history.ts` - `invoiceCustomerName`, `formatInvoiceMoney` (history list and dashboard). Tested in `history.test.ts`.
 - `src/lib/invoice/stored.ts` - `draftFromRow` (saved invoice -> editable draft, tested in `draft-from-row.test.ts`), `invoiceDataFromRow`.
@@ -94,7 +95,7 @@ Next.js (App Router) + React + TypeScript + Tailwind, Clerk (sign-in), Supabase 
     - Clerk-to-Supabase connection (docs/SETUP.md step 3) not verified.
     - Passed again: 50 tests, lint, type check, build. Not yet tried: sign-in, saving, storage, AI reading.
     - Spec items still missing: merge/split cells, per-cell borders.
-19. **Groq AI provider (this feature)**:
+19. Groq AI provider:
     - Why: Clyde chose Groq (his key; the first one was pasted in chat and must be revoked and replaced, see section 2).
     - `src/lib/ai/groq.ts`: `askGroq` calls Groq's OpenAI-compatible chat endpoint with the invoice as a base64 image. Model default `meta-llama/llama-4-scout-17b-16e-instruct` (override with `GROQ_MODEL`), temperature 0, answer capped at 8000 tokens. Errors never echo the response body.
     - `src/lib/ai/anthropic.ts` is still the single door (`askAboutFile`), so NO caller changed. Provider choice: `AI_PROVIDER=groq|anthropic`, otherwise Groq if `GROQ_API_KEY` is set, else Anthropic. New `AiUnsupportedFileError` (subclass of `AiRequestError`) carries a safe message.
@@ -102,11 +103,18 @@ Next.js (App Router) + React + TypeScript + Tailwind, Clerk (sign-in), Supabase 
     - Design extraction (first upload) now works with Groq. Transaction extraction (later uploads) goes through the same door, so it uses Groq too; its own error messages were NOT re-read, so a PDF there probably shows its generic error. Check `transaction-extraction.ts` and the extract route.
     - Tests added (not run): `groq.test.ts` (no key, PDF refused, request shape, error without leaking body).
     - Quality warning: Llama vision is weaker than Claude at precise layout. Expect to correct templates in the designer. `flagLeftoverData` and `normalizeTemplate` still guard the result.
+20. **Table lock and Excel-style controls (this feature)**:
+    - Found on Clyde's first live test (screenshot): the designer showed the STANDARD layout with the banner "AI analysis could not finish". So the AI step failed; the layout did not come from his photo (an Eden Kiddies Baby Shop booklet invoice, snapped by phone). Do not judge AI quality until that step succeeds.
+    - `design-extraction.ts`: the banner now includes the safe error text, e.g. "(The AI service returned an error (401).)". Ask Clyde for that number. Guesses: 401 = key not in Vercel or not redeployed, 400/413 = image too big or model not accepted, 404 = model name, 429 = rate limit. Text without a number = network or timeout.
+    - Designer: the table can no longer be dragged or resized on the canvas (tap selects it only; no blue resize dot). Clyde's request.
+    - When the table is selected: blue "+" above every column border (inserts a column exactly there; new column 12%, others shrink, total stays 100%), red "x" under each column (removes it, never the last), and "+" / "-" at the right edge for blank rows. Max 12 columns, 60 rows. The old list in the panel stays (Left/Right to reorder, Remove, "Add column at the end"; Width % and Width mm still editable by typing).
+    - Not run or tested in a browser: the buttons are small (about 7 mm circles on A4) and may be hard to tap on a phone; check and enlarge if needed. Tests added (not run): `columns.test.ts`.
+    - Still planned from Clyde's comparison: crop the photo before upload (his photo has a hand and shelf around the page), tighten the prompt (exact column widths, split amount column N/K, about 20 ruled rows, no QR/subtotal/tax/discount unless in the original, small booklet page size, script shop name as text), merge/split cells.
 
 ## 6. Next steps (in order)
 1. Clyde: revoke the exposed Groq key, create a new one, add it as `GROQ_API_KEY` in Vercel (all environments) and `.env.local`, redeploy.
-2. Run `npm install`, `npm test`, `npm run build`; fix anything from feature 19.
-3. Try the first upload with a JPG/PNG invoice and judge the template quality.
+2. Run `npm install`, `npm test`, `npm run build`; fix anything from features 19 and 20.
+3. Retest the first upload and send the number in the banner. Fix that error first (feature 20), then judge template quality.
 4. Make PDFs work with Groq (convert page 1 to an image on the server) or show a clear "upload an image" hint on the upload page.
 5. Check later-upload extraction messages for unsupported files.
 6. Connect Clerk and Supabase (docs/SETUP.md step 3), then run `docs/E2E-TEST.md` on the live site.
