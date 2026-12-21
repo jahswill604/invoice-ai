@@ -89,6 +89,13 @@ Next.js (App Router) + React + TypeScript + Tailwind, Clerk (sign-in), Supabase 
     - Fixed: missing packages (`pdf-lib`, `qrcode`), a text-measuring call that did not exist (would have crashed every preview and PDF), 10 MB uploads above the hosting limit (photos are now shrunk, PDFs up to 4 MB).
     - Passed: tests (50), lint, type check, build, sample 2-page PDF with QR. NOT yet tried: sign-in, database, storage, AI reading.
 
+18. Hosting check:
+    - Supabase `invoice-ai` is active with both migrations applied; `slipbook` is paused. Vercel project `invoice-ai` is live at https://invoice-ai-henna.vercel.app.
+    - `NEXT_PUBLIC_SITE_URL` changed in Vercel from https://invoice-ai-jahswillomenazu-gmailcoms-projects.vercel.app (appears to be behind Vercel login) to https://invoice-ai-henna.vercel.app. Redeploy triggered by this commit.
+    - `ANTHROPIC_API_KEY` is not set in Vercel, so AI reading is off. Clerk-to-Supabase connection (docs/SETUP.md step 3) not verified.
+    - Passed again: 50 tests, lint, type check, build. Not yet tried: sign-in, saving, storage, AI reading.
+    - Spec items still missing: merge/split cells, per-cell borders.
+
 ## 6. Next steps (in order)
 1. Connect Clerk and Supabase (docs/SETUP.md step 3).
 2. Run `docs/E2E-TEST.md` on the live site.
