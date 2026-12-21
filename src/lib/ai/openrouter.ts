@@ -3,7 +3,10 @@
 
 const API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const DEFAULT_MODEL = 'google/gemma-4-31b-it:free';
-const BACKUP_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
+// Backups are tried in order. They are deliberately hosted by different providers, because the
+// last error OpenRouter reports comes from the final model, and one provider outage (for example
+// Nvidia returning 503) must not take down every model in the list.
+const BACKUP_MODELS = ['inclusionai/ling-3.0-flash-vl:free', 'nvidia/nemotron-3.5-super-vl:free'];
 
 // Free models are often briefly overloaded, so a gateway-type failure is tried once more.
 const RETRY_STATUSES = new Set([502, 503, 504]);
@@ -71,7 +74,7 @@ export async function askOpenRouter(opts: {
   const url = `data:${opts.file.mime};base64,${Buffer.from(opts.file.bytes).toString('base64')}`;
   const body = JSON.stringify({
     // OpenRouter tries these in order, so a busy first model falls back without a second request from us.
-    models: [...new Set([primary, BACKUP_MODEL])],
+    models: [...new Set([primary, ...BACKUP_MODELS])],
     temperature: 0,
     max_tokens: opts.maxTokens ?? 8000,
     messages: [
