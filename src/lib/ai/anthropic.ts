@@ -1,9 +1,10 @@
 // Server only. This file reads a secret key, so never import it from a client component.
-// It is the single door to the AI service. Provider: AI_PROVIDER=gemini|groq|anthropic, otherwise the first
-// key found in this order: GEMINI_API_KEY, GROQ_API_KEY, ANTHROPIC_API_KEY. File name kept so no other file changes.
+// It is the single door to the AI service. Provider: AI_PROVIDER=gemini|groq|openrouter|anthropic, otherwise the first
+// key found in this order: GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY. File name kept so no other file changes.
 
 import { GeminiError, askGemini, isGeminiConfigured } from './gemini';
 import { GroqError, askGroq, isGroqConfigured } from './groq';
+import { OpenRouterError, askOpenRouter, isOpenRouterConfigured } from './openrouter';
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
@@ -13,7 +14,7 @@ export type AiFile = { mime: AiMime; bytes: Uint8Array };
 
 export class AiNotConfiguredError extends Error {
   constructor() {
-    super('No AI key is set (GEMINI_API_KEY, GROQ_API_KEY or ANTHROPIC_API_KEY).');
+    super('No AI key is set (GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY or ANTHROPIC_API_KEY).');
     this.name = 'AiNotConfiguredError';
   }
 }
@@ -35,13 +36,14 @@ export class AiUnsupportedFileError extends AiRequestError {
   }
 }
 
-type Provider = 'gemini' | 'groq' | 'anthropic';
+type Provider = 'gemini' | 'groq' | 'openrouter' | 'anthropic';
 
 function provider(): Provider {
   const chosen = process.env.AI_PROVIDER;
-  if (chosen === 'gemini' || chosen === 'groq' || chosen === 'anthropic') return chosen;
+  if (chosen === 'gemini' || chosen === 'groq' || chosen === 'openrouter' || chosen === 'anthropic') return chosen;
   if (isGeminiConfigured()) return 'gemini';
   if (isGroqConfigured()) return 'groq';
+  if (isOpenRouterConfigured()) return 'openrouter';
   return 'anthropic';
 }
 
@@ -49,6 +51,7 @@ export function isAiConfigured(): boolean {
   const p = provider();
   if (p === 'gemini') return isGeminiConfigured();
   if (p === 'groq') return isGroqConfigured();
+  if (p === 'openrouter') return isOpenRouterConfigured();
   return Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
@@ -62,24 +65,12 @@ export async function askAboutFile(opts: {
 }): Promise<string> {
   const chosen = provider();
 
-  if (chosen === 'gemini') {
+  if (chosen !== 'anthropic') {
+    const ask = { gemini: askGemini, groq: askGroq, openrouter: askOpenRouter }[chosen];
     try {
-      return await askGemini(opts);
+      return await ask(opts);
     } catch (error) {
-      if (error instanceof GeminiError) {
-        if (error.kind === 'not_configured') throw new AiNotConfiguredError();
-        if (error.kind === 'unsupported') throw new AiUnsupportedFileError(error.message);
-        throw new AiRequestError(error.message, error.status);
-      }
-      throw error;
-    }
-  }
-
-  if (chosen === 'groq') {
-    try {
-      return await askGroq(opts);
-    } catch (error) {
-      if (error instanceof GroqError) {
+      if (error instanceof GeminiError || error instanceof GroqError || error instanceof OpenRouterError) {
         if (error.kind === 'not_configured') throw new AiNotConfiguredError();
         if (error.kind === 'unsupported') throw new AiUnsupportedFileError(error.message);
         throw new AiRequestError(error.message, error.status);

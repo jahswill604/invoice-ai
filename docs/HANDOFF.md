@@ -1,6 +1,6 @@
 # Invoice AI - Handoff
 
-Last updated: 2026-12-21. Latest: **Groq model fix, error 404 (Llama 4 vision retired; now qwen/qwen3.8-27b)** (feature 21).
+Last updated: 2026-12-21. Latest: **OpenRouter AI provider with free vision models** (feature 24).
 Repo: `jahswill604/invoice-ai` (branch `main`). Keep this file in `docs/HANDOFF.md` and add a new entry under "Feature log" after every feature.
 
 ## 1. The idea
@@ -15,11 +15,11 @@ Full spec: the original project prompt (sections 1-18) and the two flow diagrams
 ## 2. How to work (same way as Claude)
 - Owner is Clyde, phone-only (iPhone). He cannot browse GitHub in chat: after EVERY feature, attach this handoff as a downloadable file.
 - Push every finished feature to GitHub immediately, one commit per feature, to the same repo. (The GitHub connector can read and push files; it cannot run code.)
-- Update this handoff under every new feature. Check the repo before trusting this file: it was found out of date once (the PDF route was already in the repo).
+- Update this handoff under every new feature. Check the repo before trusting this file: it was found out of date twice (the PDF route and the Gemini provider were already in the repo).
 - Always prefer best practice and say why in one line.
 - Save token credit: read only the files you need, one file per call, never re-read what you wrote, push one commit per feature, keep chat replies short, no repeated explanations.
 - Be honest about what was not run. Code has been written from chat without running it, so before trusting anything run: `npm install`, `npm run lint`, `npm test`, `npm run build`.
-- Never put API keys in chat, code or commits. Keys live only in `.env.local` and Vercel environment variables.
+- Never put API keys in chat, code or commits. Keys live only in `.env.local` and Vercel environment variables. (Clyde pasted a Groq key and a Gemini key in chat: both must be revoked and replaced.)
 
 ## 3. Look and feel
 Premium SaaS: clean white background, subtle blue accents (blue-600), rounded cards, clear type, mobile first, useful empty states, clear success and error messages. Shared Tailwind class helpers are in `src/components/ui` (`ui.card`, `ui.primary`, `ui.secondary`, `ui.notice`, `ui.error`). The invoice designer is the central feature. The Front-End flow diagram shows the "Template Studio": canvas on the left, a tool list on the right (Edit Text, Add Row, Remove Row, Add Column, Remove Column, Change Colors, Move Sections, Add Logo, Edit QR Area).
@@ -32,11 +32,11 @@ Next.js (App Router) + React + TypeScript + Tailwind, Clerk (sign-in), Supabase 
 - `src/lib/invoice/invoice-data.ts` - `normalizeDraft`, `fillTokens`, `tokenValues`.
 - `src/lib/invoice/calc.ts` (calculation engine), `layout.ts` (layout engine), `pdf.ts` (`renderPdf(pages, title)` with pdf-lib, server side), `qr.ts`.
 - `src/lib/invoice/editor.ts` - pure designer helpers. Tested in `editor.test.ts`.
-- `src/lib/invoice/columns.ts` (`insertColumnAt`, `removeColumnAt`, `rescaleWidths`; widths always sum to 100; tested in `columns.test.ts`).
 - `src/lib/invoice/saved-invoice.ts` - `loadSavedInvoice` (loads one own invoice and lays it out from its snapshot; used by the invoice page AND the PDF route), `siteBase`, `isUuid`.
 - `src/lib/invoice/history.ts` - `invoiceCustomerName`, `formatInvoiceMoney` (history list and dashboard). Tested in `history.test.ts`.
 - `src/lib/invoice/stored.ts` - `draftFromRow` (saved invoice -> editable draft, tested in `draft-from-row.test.ts`), `invoiceDataFromRow`.
-- `src/lib/ai/*` - `anthropic.ts` (the single door to AI: `askAboutFile`; routes to Groq or Anthropic, see feature 19), `groq.ts` (+ `groq.test.ts`), `design-extraction.ts`, `sample-analysis.ts`, `transaction-extraction.ts`, `json.ts`.
+- `src/lib/ai/*` - `anthropic.ts` (the single door to AI: `askAboutFile`; routes to Gemini, Groq, OpenRouter or Anthropic, see features 22 and 24), `gemini.ts`, `groq.ts`, `openrouter.ts` (each with a test file), `design-extraction.ts` (two steps, feature 23), `sample-analysis.ts`, `transaction-extraction.ts`, `json.ts`.
+- `src/lib/invoice/columns.ts` (`insertColumnAt`, `removeColumnAt`, `rescaleWidths`; widths always sum to 100; tested in `columns.test.ts`).
 - `src/app/designer/` - `page.tsx`, `designer.tsx` (includes the Logo button), `actions.ts`.
 - `src/app/*` - sign-in, forgot/reset password, onboarding, upload, designer, dashboard.
 - `src/app/invoices/page.tsx` (history), `invoices/new/` (`new-invoice.tsx`, `review.tsx`, `actions.ts`), `invoices/[id]/page.tsx` (saved invoice, QR, Download/Print/Edit buttons), `api/invoices/[id]/pdf` (PDF route, `?inline=1` to open in the browser for print), `api/invoices/extract/route.ts`, `verify/[token]/page.tsx` (public; `/verify` is outside the proxy matcher).
@@ -51,7 +51,7 @@ Next.js (App Router) + React + TypeScript + Tailwind, Clerk (sign-in), Supabase 
 2. Database schema, row level security, Supabase clients, session proxy, upload validation.
 3. Sign-in, password reset, onboarding, mandatory invoice upload, dashboard.
 4. Template model, calculation engine, layout engine, QR and PDF renderer.
-5. AI layout analysis of the first sample invoice. Needs an AI key (see feature 19).
+5. AI layout analysis of the first sample invoice. Needs an AI key (see features 19 and 22).
 6. Visual invoice designer with Finish and Save Template.
 7. Edit saved template: `/designer?edit=1`, no AI call; saving updates in place. Issued invoices keep their own snapshot.
 8. Transaction extraction: details-only prompt, safe mapping into `InvoiceDraft`, flags, discrepancy check, tests.
@@ -95,35 +95,47 @@ Next.js (App Router) + React + TypeScript + Tailwind, Clerk (sign-in), Supabase 
     - Clerk-to-Supabase connection (docs/SETUP.md step 3) not verified.
     - Passed again: 50 tests, lint, type check, build. Not yet tried: sign-in, saving, storage, AI reading.
     - Spec items still missing: merge/split cells, per-cell borders.
-19. Groq AI provider:
-    - Why: Clyde chose Groq (his key; the first one was pasted in chat and must be revoked and replaced, see section 2).
-    - `src/lib/ai/groq.ts`: `askGroq` calls Groq's OpenAI-compatible chat endpoint with the invoice as a base64 image. Model default was `meta-llama/llama-4-scout-17b-16e-instruct`, RETIRED by Groq, see feature 21 (override with `GROQ_MODEL`), temperature 0, answer capped at 8000 tokens. Errors never echo the response body.
-    - `src/lib/ai/anthropic.ts` is still the single door (`askAboutFile`), so NO caller changed. Provider choice: `AI_PROVIDER=groq|anthropic`, otherwise Groq if `GROQ_API_KEY` is set, else Anthropic. New `AiUnsupportedFileError` (subclass of `AiRequestError`) carries a safe message.
-    - Limit: Groq reads IMAGES ONLY. A PDF is refused with a clear message. `design-extraction.ts` shows it and falls back to the standard layout. The upload page still accepts PDFs, so either tell users to upload a JPG/PNG or add server-side PDF-to-image conversion (next step). Images over about 3 MB are refused (photos are already shrunk before upload).
-    - Design extraction (first upload) now works with Groq. Transaction extraction (later uploads) goes through the same door, so it uses Groq too; its own error messages were NOT re-read, so a PDF there probably shows its generic error. Check `transaction-extraction.ts` and the extract route.
-    - Tests added (not run): `groq.test.ts` (no key, PDF refused, request shape, error without leaking body).
-    - Quality warning: Llama vision is weaker than Claude at precise layout. Expect to correct templates in the designer. `flagLeftoverData` and `normalizeTemplate` still guard the result.
+19. Groq AI provider (history; Gemini is now the default, see feature 22):
+    - `src/lib/ai/groq.ts`: `askGroq` calls Groq's OpenAI-compatible chat endpoint with the invoice as a base64 image. Temperature 0, answer capped at 8000 tokens. Errors never echo the response body.
+    - `src/lib/ai/anthropic.ts` is the single door (`askAboutFile`), so NO caller changed. New `AiUnsupportedFileError` (subclass of `AiRequestError`) carries a safe message.
+    - Limit: Groq reads IMAGES ONLY. A PDF is refused with a clear message. Images over about 3 MB are refused.
+    - Quality warning: Llama vision is weaker than Claude at precise layout.
 20. Table lock and Excel-style controls:
-    - Found on Clyde's first live test (screenshot): the designer showed the STANDARD layout with the banner "AI analysis could not finish". So the AI step failed; the layout did not come from his photo (an Eden Kiddies Baby Shop booklet invoice, snapped by phone). Do not judge AI quality until that step succeeds.
-    - `design-extraction.ts`: the banner now includes the safe error text, e.g. "(The AI service returned an error (401).)". Ask Clyde for that number. Guesses: 401 = key not in Vercel or not redeployed, 400/413 = image too big or model not accepted, 404 = model name, 429 = rate limit. Text without a number = network or timeout.
+    - Found on Clyde's first live test (screenshot): the designer showed the STANDARD layout with the banner "AI analysis could not finish". So the AI step failed. The banner now includes the safe error text, e.g. "(The AI service returned an error (401).)". Guesses: 401 = key not in Vercel or not redeployed, 400/413 = image too big or model not accepted, 404 = model name, 429 = rate limit. Text without a number = network or timeout.
     - Designer: the table can no longer be dragged or resized on the canvas (tap selects it only; no blue resize dot). Clyde's request.
-    - When the table is selected: blue "+" above every column border (inserts a column exactly there; new column 12%, others shrink, total stays 100%), red "x" under each column (removes it, never the last), and "+" / "-" at the right edge for blank rows. Max 12 columns, 60 rows. The old list in the panel stays (Left/Right to reorder, Remove, "Add column at the end"; Width % and Width mm still editable by typing).
+    - When the table is selected: blue "+" above every column border (inserts a column exactly there; new column 12%, others shrink, total stays 100%), red "x" under each column (removes it, never the last), and "+" / "-" at the right edge for blank rows. Max 12 columns, 60 rows. The old list in the panel stays.
     - Not run or tested in a browser: the buttons are small (about 7 mm circles on A4) and may be hard to tap on a phone; check and enlarge if needed. Tests added (not run): `columns.test.ts`.
-    - Still planned from Clyde's comparison: crop the photo before upload (his photo has a hand and shelf around the page), tighten the prompt (exact column widths, split amount column N/K, about 20 ruled rows, no QR/subtotal/tax/discount unless in the original, small booklet page size, script shop name as text), merge/split cells.
-21. **Groq 404 fix (this feature)**:
-    - Clyde's live test showed "The AI service returned an error (404)". Cause: Groq no longer offers the Llama 4 Scout vision model. Per https://console.groq.com/docs/vision (read 2026-12-21) the vision models are `qwen/qwen3.8-27b` (production use here) and `meta-models/muse-spark-open` (limited preview). Max 3 images, 20 MB for URL input.
-    - `groq.ts`: default model is now `qwen/qwen3.8-27b`. For any `qwen/qwen3*` model it also sends `reasoning_effort: "none"` (no thinking, faster, no `<think>` text) and `response_format: {type: "json_object"}` (documented to work with images). Other models get neither. `GROQ_MODEL` overrides the model: Clyde must leave it EMPTY or delete it in Vercel if he set an old value, otherwise 404 continues.
-    - If 404 returns: open https://console.groq.com/docs/vision, read the current model ID, and change `DEFAULT_MODEL`. Other codes: 400 = a request option not accepted by the model (try removing `reasoning_effort`/`response_format`), 401 = key, 429 = limit.
-    - `groq.test.ts` updated (not run). Not run against the real API; the real answer quality is still unknown.
+21. Groq 404 fix: Groq retired the Llama 4 vision model; default became `qwen/qwen3.8-27b`. Not needed once Gemini is the default.
+22. **Gemini AI provider (default)**:
+    - Added in commit `eaf4ccf` from another session (the handoff was not updated then; recorded now). `src/lib/ai/gemini.ts` + `gemini.test.ts`. Default model `gemini-3.8-flash` (free tier, no card; Pro-class Gemini models are paid only). `GEMINI_MODEL` overrides it.
+    - Reads images AND PDFs (inline base64, max 12 MB), thinking level low (fewer tokens against free limits), JSON answers, key sent in the `x-goog-api-key` header (never in the URL). Errors never echo the response body; 429 says the AI is busy.
+    - `anthropic.ts` provider order: see feature 24. No caller changed. The PDF limitation of Groq no longer applies when Gemini is used.
+    - Privacy: on the free tier Google may use prompts to improve its products. Customers' invoices go to Google. The paid tier turns this off. Decide before real launch.
+    - Live: Clyde got 429 on the first upload (free limit). Third-party reports say about 5 requests a minute and 20 a day for this model.
+23. **Two-step design reading**:
+    - Why: Clyde compared the app with a Gemini chat that first cleaned the photo into a clear image, then built an editable HTML form. The app asked for the template in one go, so a phone photo (hand, shelf, tilt) gave poor placement.
+    - `design-extraction.ts` now works in two calls. Step 1 `measureForm`: the AI only MEASURES the form (crops mentally to the paper, writes every printed label, text position, column widths, ruled row count and colours as percentages). Step 2: the existing template prompt, now with the measurements added and nine fidelity rules (A5 for pads and booklets, exact column widths and header words, ruled rows counted, thin boxes for write-in lines, boxed TOTAL, no Subtotal/Tax/Discount/QR unless the form has them, script name drawn in Times bold, main colour from the form).
+    - If step 1 fails (error, bad JSON), step 2 runs from the file alone, as before. Two calls use two of the free requests and add time; step 1 has a 60 second limit. Check the hosting time limit for the analysis route if it times out.
+    - Not possible yet (template model limits): script fonts (only Helvetica, Times, Courier), merged header cells (AMOUNT over N and K is ONE amount column), per-cell borders. A split Naira/Kobo column would leave the K column empty because the amount is one value.
+    - No QR is added unless the form has one, as Clyde asked earlier. Every invoice still needs a QR for verification: Clyde must check that the designer can add one (Edit QR Area), or this must be added.
+    - Tests: `design-extraction.test.ts` unchanged and should still pass (same exports). No new test for the two-step flow. NOT run. NOT tested on Clyde's Eden Kiddies photo yet.
+    - Still planned: crop the photo before upload, merge/split cells, script font.
+24. **OpenRouter AI provider (this feature)**:
+    - `src/lib/ai/openrouter.ts` + `openrouter.test.ts`. Default `google/gemma-4-31b-it:free`, backup `nvidia/nemotron-3.5-super-vl:free` (sent together in `models`, so OpenRouter does the fallback). `OPENROUTER_MODEL` overrides the first one.
+    - Turn on with `OPENROUTER_API_KEY` and `AI_PROVIDER=openrouter`, then redeploy. Provider order without `AI_PROVIDER`: Gemini, Groq, OpenRouter, Anthropic.
+    - Images only; PDFs are refused with a clear message.
+    - Free limit is about 50 requests a day (2 per design upload). Free providers may log or train on uploads: use samples without real customer data, and move to a paid model before launch.
+    - A 404 may mean the OpenRouter privacy settings block free models.
+    - NOT run, NOT tested against the real API. Design quality of these models is unknown.
 
 ## 6. Next steps (in order)
-1. Clyde: revoke the exposed Groq key, create a new one, add it as `GROQ_API_KEY` in Vercel (all environments) and `.env.local`, redeploy.
-2. Run `npm install`, `npm test`, `npm run build`; fix anything from features 19 to 21.
-3. Retest the first upload (feature 21 should clear the 404). If a number still shows in the banner, fix that first, then judge template quality.
-4. Make PDFs work with Groq (convert page 1 to an image on the server) or show a clear "upload an image" hint on the upload page.
+1. Clyde: revoke the exposed Groq and Gemini keys. Create an OpenRouter key, add `OPENROUTER_API_KEY` and `AI_PROVIDER=openrouter` in Vercel, redeploy.
+2. Upload the Eden Kiddies photo. Compare the designer with the original: column widths, row count, header colour, A5 page.
+3. Run `npm install`, `npm test`, `npm run build`; fix anything from features 22-24.
+4. Check that a QR area can be added in the designer (every invoice needs one).
 5. Check later-upload extraction messages for unsupported files.
 6. Connect Clerk and Supabase (docs/SETUP.md step 3), then run `docs/E2E-TEST.md` on the live site.
-7. Optional: revision history, merge/split cells, per-cell borders, pinch zoom.
+7. Optional: split Naira/Kobo amount, merged header cells, script font, revision history, per-cell borders, pinch zoom.
 
 ## 7. Environment variables
-`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_SITE_URL`, `GROQ_API_KEY`, optional `GROQ_MODEL` (leave empty normally), optional `AI_PROVIDER`, optional `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`. Never commit real values.
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_SITE_URL`, `OPENROUTER_API_KEY` and optional `OPENROUTER_MODEL`, `GEMINI_API_KEY` and optional `GEMINI_MODEL`, optional `GROQ_API_KEY` and `GROQ_MODEL`, optional `AI_PROVIDER`, optional `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`. Never commit real values.
