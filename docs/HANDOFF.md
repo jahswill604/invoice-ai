@@ -1,6 +1,6 @@
 # Invoice AI - Handoff
 
-Last updated: 2026-12-21. Latest: **Clerk sign-in, first real build and test run** (feature 17).
+Last updated: 2026-12-21. Latest: **Groq AI provider for template layout extraction** (feature 19).
 Repo: `jahswill604/invoice-ai` (branch `main`). Keep this file in `docs/HANDOFF.md` and add a new entry under "Feature log" after every feature.
 
 ## 1. The idea
@@ -19,6 +19,7 @@ Full spec: the original project prompt (sections 1-18) and the two flow diagrams
 - Always prefer best practice and say why in one line.
 - Save token credit: read only the files you need, one file per call, never re-read what you wrote, push one commit per feature, keep chat replies short, no repeated explanations.
 - Be honest about what was not run. Code has been written from chat without running it, so before trusting anything run: `npm install`, `npm run lint`, `npm test`, `npm run build`.
+- Never put API keys in chat, code or commits. Keys live only in `.env.local` and Vercel environment variables.
 
 ## 3. Look and feel
 Premium SaaS: clean white background, subtle blue accents (blue-600), rounded cards, clear type, mobile first, useful empty states, clear success and error messages. Shared Tailwind class helpers are in `src/components/ui` (`ui.card`, `ui.primary`, `ui.secondary`, `ui.notice`, `ui.error`). The invoice designer is the central feature. The Front-End flow diagram shows the "Template Studio": canvas on the left, a tool list on the right (Edit Text, Add Row, Remove Row, Add Column, Remove Column, Change Colors, Move Sections, Add Logo, Edit QR Area).
@@ -34,7 +35,7 @@ Next.js (App Router) + React + TypeScript + Tailwind, Clerk (sign-in), Supabase 
 - `src/lib/invoice/saved-invoice.ts` - `loadSavedInvoice` (loads one own invoice and lays it out from its snapshot; used by the invoice page AND the PDF route), `siteBase`, `isUuid`.
 - `src/lib/invoice/history.ts` - `invoiceCustomerName`, `formatInvoiceMoney` (history list and dashboard). Tested in `history.test.ts`.
 - `src/lib/invoice/stored.ts` - `draftFromRow` (saved invoice -> editable draft, tested in `draft-from-row.test.ts`), `invoiceDataFromRow`.
-- `src/lib/ai/*` - `anthropic.ts`, `design-extraction.ts`, `sample-analysis.ts`, `transaction-extraction.ts`, `json.ts`.
+- `src/lib/ai/*` - `anthropic.ts` (the single door to AI: `askAboutFile`; routes to Groq or Anthropic, see feature 19), `groq.ts` (+ `groq.test.ts`), `design-extraction.ts`, `sample-analysis.ts`, `transaction-extraction.ts`, `json.ts`.
 - `src/app/designer/` - `page.tsx`, `designer.tsx` (includes the Logo button), `actions.ts`.
 - `src/app/*` - sign-in, forgot/reset password, onboarding, upload, designer, dashboard.
 - `src/app/invoices/page.tsx` (history), `invoices/new/` (`new-invoice.tsx`, `review.tsx`, `actions.ts`), `invoices/[id]/page.tsx` (saved invoice, QR, Download/Print/Edit buttons), `api/invoices/[id]/pdf` (PDF route, `?inline=1` to open in the browser for print), `api/invoices/extract/route.ts`, `verify/[token]/page.tsx` (public; `/verify` is outside the proxy matcher).
@@ -49,7 +50,7 @@ Next.js (App Router) + React + TypeScript + Tailwind, Clerk (sign-in), Supabase 
 2. Database schema, row level security, Supabase clients, session proxy, upload validation.
 3. Sign-in, password reset, onboarding, mandatory invoice upload, dashboard.
 4. Template model, calculation engine, layout engine, QR and PDF renderer.
-5. AI layout analysis of the first sample invoice. Needs `ANTHROPIC_API_KEY`.
+5. AI layout analysis of the first sample invoice. Needs an AI key (see feature 19).
 6. Visual invoice designer with Finish and Save Template.
 7. Edit saved template: `/designer?edit=1`, no AI call; saving updates in place. Issued invoices keep their own snapshot.
 8. Transaction extraction: details-only prompt, safe mapping into `InvoiceDraft`, flags, discrepancy check, tests.
@@ -79,28 +80,37 @@ Next.js (App Router) + React + TypeScript + Tailwind, Clerk (sign-in), Supabase 
     - Changes apply to NEW invoices only. Issued invoices keep the business details they were issued with (snapshot), also when edited. The verification switch is the exception: it is read live by `verify_invoice`, so it affects the QR page of every invoice, old ones too.
     - No logo field here on purpose: the logo already lives in the template. In the designer, the Logo button uploads, shrinks and embeds it (`prepareLogo` in `designer.tsx`), and it is drawn on screen and in the PDF. A second upload in settings would duplicate it. `businesses.logo_url` and the `business-logos` bucket are unused.
     - Tests added (not run): `business.test.ts`. Not run or tested in a browser.
-16. **VOID strip and test list (this feature)**:
+16. VOID strip and test list:
     - `addVoidMark` adds a red strip with white text "VOID - THIS INVOICE HAS BEEN CANCELLED" along the top edge of every page of a void invoice. Applied in `loadSavedInvoice`, so the preview and the PDF both show it (assumes the PDF route uses `loadSavedInvoice`, as the page says; not re-read). It sits in the top margin; if a template has almost no top margin it can touch the header.
     - `docs/E2E-TEST.md` (also attached): 30 manual checks on a phone, including a two-account security check. The original 17-step scenario was not available in chat, so it was written from this handoff and the flow diagrams; compare it with the spec.
     - Tests added (not run): `void-mark.test.ts`. Not run or tested in a browser.
-
 17. Clerk and first real run:
     - Supabase Auth replaced by Clerk (`/sign-in`, `/sign-up`; `user_id` is the Clerk id). Password reset is inside Clerk's sign-in box.
     - Fixed: missing packages (`pdf-lib`, `qrcode`), a text-measuring call that did not exist (would have crashed every preview and PDF), 10 MB uploads above the hosting limit (photos are now shrunk, PDFs up to 4 MB).
     - Passed: tests (50), lint, type check, build, sample 2-page PDF with QR. NOT yet tried: sign-in, database, storage, AI reading.
-
 18. Hosting check:
     - Supabase `invoice-ai` is active with both migrations applied; `slipbook` is paused. Vercel project `invoice-ai` is live at https://invoice-ai-henna.vercel.app.
     - `NEXT_PUBLIC_SITE_URL` changed in Vercel from https://invoice-ai-jahswillomenazu-gmailcoms-projects.vercel.app (appears to be behind Vercel login) to https://invoice-ai-henna.vercel.app. Redeploy triggered by this commit.
-    - `ANTHROPIC_API_KEY` is not set in Vercel, so AI reading is off. Clerk-to-Supabase connection (docs/SETUP.md step 3) not verified.
+    - Clerk-to-Supabase connection (docs/SETUP.md step 3) not verified.
     - Passed again: 50 tests, lint, type check, build. Not yet tried: sign-in, saving, storage, AI reading.
     - Spec items still missing: merge/split cells, per-cell borders.
+19. **Groq AI provider (this feature)**:
+    - Why: Clyde chose Groq (his key; the first one was pasted in chat and must be revoked and replaced, see section 2).
+    - `src/lib/ai/groq.ts`: `askGroq` calls Groq's OpenAI-compatible chat endpoint with the invoice as a base64 image. Model default `meta-llama/llama-4-scout-17b-16e-instruct` (override with `GROQ_MODEL`), temperature 0, answer capped at 8000 tokens. Errors never echo the response body.
+    - `src/lib/ai/anthropic.ts` is still the single door (`askAboutFile`), so NO caller changed. Provider choice: `AI_PROVIDER=groq|anthropic`, otherwise Groq if `GROQ_API_KEY` is set, else Anthropic. New `AiUnsupportedFileError` (subclass of `AiRequestError`) carries a safe message.
+    - Limit: Groq reads IMAGES ONLY. A PDF is refused with a clear message. `design-extraction.ts` shows it and falls back to the standard layout. The upload page still accepts PDFs, so either tell users to upload a JPG/PNG or add server-side PDF-to-image conversion (next step). Images over about 3 MB are refused (photos are already shrunk before upload).
+    - Design extraction (first upload) now works with Groq. Transaction extraction (later uploads) goes through the same door, so it uses Groq too; its own error messages were NOT re-read, so a PDF there probably shows its generic error. Check `transaction-extraction.ts` and the extract route.
+    - Tests added (not run): `groq.test.ts` (no key, PDF refused, request shape, error without leaking body).
+    - Quality warning: Llama vision is weaker than Claude at precise layout. Expect to correct templates in the designer. `flagLeftoverData` and `normalizeTemplate` still guard the result.
 
 ## 6. Next steps (in order)
-1. Connect Clerk and Supabase (docs/SETUP.md step 3).
-2. Run `docs/E2E-TEST.md` on the live site.
-3. Add `ANTHROPIC_API_KEY`.
-4. Optional: revision history, merge/split cells, per-cell borders, pinch zoom.
+1. Clyde: revoke the exposed Groq key, create a new one, add it as `GROQ_API_KEY` in Vercel (all environments) and `.env.local`, redeploy.
+2. Run `npm install`, `npm test`, `npm run build`; fix anything from feature 19.
+3. Try the first upload with a JPG/PNG invoice and judge the template quality.
+4. Make PDFs work with Groq (convert page 1 to an image on the server) or show a clear "upload an image" hint on the upload page.
+5. Check later-upload extraction messages for unsupported files.
+6. Connect Clerk and Supabase (docs/SETUP.md step 3), then run `docs/E2E-TEST.md` on the live site.
+7. Optional: revision history, merge/split cells, per-cell borders, pinch zoom.
 
 ## 7. Environment variables
-`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_SITE_URL`, `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL`. Never commit real values.
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_SITE_URL`, `GROQ_API_KEY`, optional `GROQ_MODEL`, optional `AI_PROVIDER`, optional `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`. Never commit real values.
