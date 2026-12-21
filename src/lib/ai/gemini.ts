@@ -1,0 +1,88 @@
+// Server only. This file reads a secret key, so never import it from a client component.
+// Google Gemini reads images AND PDFs, and has a free tier that needs no credit card.
+
+const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+// Check https://ai.google.dev/gemini-api/docs/models if this ever returns 404. GEMINI_MODEL overrides it.
+const DEFAULT_MODEL = 'gemini-3.8-flash';
+// Inline file data must stay well below Google's request size limit (about 20 MB in total).
+const MAX_FILE_BYTES = 12_000_000;
+
+export class GeminiError extends Error {
+  kind: 'not_configured' | 'unsupported' | 'request';
+  status: number | undefined;
+  constructor(kind: 'not_configured' | 'unsupported' | 'request', message: string, status?: number) {
+    super(message);
+    this.name = 'GeminiError';
+    this.kind = kind;
+    this.status = status;
+  }
+}
+
+export function isGeminiConfigured(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY);
+}
+
+// Sends one invoice file (image or PDF) and one instruction, and returns the model's text answer.
+export async function askGemini(opts: {
+  system: string;
+  instruction: string;
+  file: { mime: string; bytes: Uint8Array };
+  maxTokens?: number;
+  timeoutMs?: number;
+}): Promise<string> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new GeminiError('not_configured', 'GEMINI_API_KEY is not set.');
+  if (opts.file.bytes.byteLength > MAX_FILE_BYTES) {
+    throw new GeminiError('unsupported', 'This file is too large for the AI reader. Please upload a smaller file.');
+  }
+
+  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+  const data = Buffer.from(opts.file.bytes).toString('base64');
+  // Gemini 3 models: keep thinking short (faster, fewer tokens against the free limits).
+  const thinking = model.startsWith('gemini-3') ? { thinkingConfig: { thinkingLevel: 'low' } } : {};
+
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      // The key goes in a header, never in the URL, so it cannot end up in logs.
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: opts.system }] },
+        contents: [
+          {
+            role: 'user',
+            parts: [{ inlineData: { mimeType: opts.file.mime, data } }, { text: opts.instruction }],
+          },
+        ],
+        generationConfig: {
+          maxOutputTokens: opts.maxTokens ?? 8000,
+          responseMimeType: 'application/json',
+          ...thinking,
+        },
+      }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 100_000),
+    });
+  } catch {
+    throw new GeminiError('request', 'The AI service could not be reached.');
+  }
+  // The response body is never shown to users because it can echo parts of the request.
+  if (!res.ok) {
+    const busy = res.status === 429 ? ' The AI is busy, please wait a minute and try again.' : '';
+    throw new GeminiError('request', `The AI service returned an error (${res.status}).${busy}`, res.status);
+  }
+
+  const json = (await res.json().catch(() => null)) as {
+    candidates?: { content?: { parts?: { text?: unknown; thought?: boolean }[] } }[];
+    promptFeedback?: { blockReason?: string };
+  } | null;
+  if (json?.promptFeedback?.blockReason) {
+    throw new GeminiError('request', 'The AI service declined to read this file.');
+  }
+  const text = (json?.candidates?.[0]?.content?.parts ?? [])
+    .filter((p) => !p.thought && typeof p.text === 'string')
+    .map((p) => p.text as string)
+    .join('\n');
+  if (!text.trim()) throw new GeminiError('request', 'The AI service returned an empty answer.');
+  return text;
+}

@@ -1,7 +1,8 @@
 // Server only. This file reads a secret key, so never import it from a client component.
-// It is the single door to the AI service. It uses Groq when GROQ_API_KEY is set
-// (unless AI_PROVIDER=anthropic), and Anthropic otherwise. File name kept so no other file changes.
+// It is the single door to the AI service. Provider: AI_PROVIDER=gemini|groq|anthropic, otherwise the first
+// key found in this order: GEMINI_API_KEY, GROQ_API_KEY, ANTHROPIC_API_KEY. File name kept so no other file changes.
 
+import { GeminiError, askGemini, isGeminiConfigured } from './gemini';
 import { GroqError, askGroq, isGroqConfigured } from './groq';
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
@@ -12,7 +13,7 @@ export type AiFile = { mime: AiMime; bytes: Uint8Array };
 
 export class AiNotConfiguredError extends Error {
   constructor() {
-    super('No AI key is set (GROQ_API_KEY or ANTHROPIC_API_KEY).');
+    super('No AI key is set (GEMINI_API_KEY, GROQ_API_KEY or ANTHROPIC_API_KEY).');
     this.name = 'AiNotConfiguredError';
   }
 }
@@ -34,14 +35,21 @@ export class AiUnsupportedFileError extends AiRequestError {
   }
 }
 
-function provider(): 'groq' | 'anthropic' {
+type Provider = 'gemini' | 'groq' | 'anthropic';
+
+function provider(): Provider {
   const chosen = process.env.AI_PROVIDER;
-  if (chosen === 'groq' || chosen === 'anthropic') return chosen;
-  return isGroqConfigured() ? 'groq' : 'anthropic';
+  if (chosen === 'gemini' || chosen === 'groq' || chosen === 'anthropic') return chosen;
+  if (isGeminiConfigured()) return 'gemini';
+  if (isGroqConfigured()) return 'groq';
+  return 'anthropic';
 }
 
 export function isAiConfigured(): boolean {
-  return provider() === 'groq' ? isGroqConfigured() : Boolean(process.env.ANTHROPIC_API_KEY);
+  const p = provider();
+  if (p === 'gemini') return isGeminiConfigured();
+  if (p === 'groq') return isGroqConfigured();
+  return Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
 // Sends one invoice file and one instruction, and returns the model's text answer.
@@ -52,7 +60,22 @@ export async function askAboutFile(opts: {
   maxTokens?: number;
   timeoutMs?: number;
 }): Promise<string> {
-  if (provider() === 'groq') {
+  const chosen = provider();
+
+  if (chosen === 'gemini') {
+    try {
+      return await askGemini(opts);
+    } catch (error) {
+      if (error instanceof GeminiError) {
+        if (error.kind === 'not_configured') throw new AiNotConfiguredError();
+        if (error.kind === 'unsupported') throw new AiUnsupportedFileError(error.message);
+        throw new AiRequestError(error.message, error.status);
+      }
+      throw error;
+    }
+  }
+
+  if (chosen === 'groq') {
     try {
       return await askGroq(opts);
     } catch (error) {
