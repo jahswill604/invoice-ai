@@ -1,8 +1,9 @@
 // Server only. This file reads a secret key, so never import it from a client component.
 // It is the single door to the AI service. Provider: AI_PROVIDER=gemini|groq|openrouter|anthropic, otherwise the first
-// key found in this order: GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY. File name kept so no other file changes.
+// key found in this order: GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY.
+// File name kept so no other file changes.
 
-import { GeminiError, askGemini, isGeminiConfigured } from './gemini';
+import { DEFAULT_DESCRIBE_MODEL, GeminiError, askGemini, isGeminiConfigured } from './gemini';
 import { GroqError, askGroq, isGroqConfigured } from './groq';
 import { OpenRouterError, askOpenRouter, isOpenRouterConfigured } from './openrouter';
 
@@ -55,6 +56,44 @@ export function isAiConfigured(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
+// Turns a provider's own error into the app's shared AI errors. Other errors pass through unchanged.
+function translateError(error: unknown): unknown {
+  if (error instanceof GeminiError || error instanceof GroqError || error instanceof OpenRouterError) {
+    if (error.kind === 'not_configured') return new AiNotConfiguredError();
+    if (error.kind === 'unsupported') return new AiUnsupportedFileError(error.message);
+    return new AiRequestError(error.message, error.status);
+  }
+  return error;
+}
+
+// Step 1 of the design read: the "eyes". Whenever GEMINI_API_KEY is set, Gemini looks at the file, whatever AI_PROVIDER says.
+//  - purpose 'measure': the main Gemini model (GEMINI_MODEL, default gemini-3.8-flash) returns the measurements as JSON.
+//  - purpose 'describe': the lighter Gemini model (GEMINI_DESCRIBE_MODEL, default gemini-3.5-flash-lite) writes a long description.
+// Without a Gemini key, 'measure' falls back to the normal provider. 'describe' is only asked for when Gemini is set up.
+export async function askVision(opts: {
+  purpose: 'measure' | 'describe';
+  system: string;
+  instruction: string;
+  file: AiFile;
+  maxTokens?: number;
+  timeoutMs?: number;
+}): Promise<string> {
+  const { purpose, ...rest } = opts;
+  if (!isGeminiConfigured()) return askAboutFile(rest);
+  try {
+    if (purpose === 'describe') {
+      return await askGemini({
+        ...rest,
+        model: process.env.GEMINI_DESCRIBE_MODEL || DEFAULT_DESCRIBE_MODEL,
+        json: false,
+      });
+    }
+    return await askGemini(rest);
+  } catch (error) {
+    throw translateError(error);
+  }
+}
+
 // Sends one invoice file and one instruction, and returns the model's text answer.
 export async function askAboutFile(opts: {
   system: string;
@@ -70,12 +109,7 @@ export async function askAboutFile(opts: {
     try {
       return await ask(opts);
     } catch (error) {
-      if (error instanceof GeminiError || error instanceof GroqError || error instanceof OpenRouterError) {
-        if (error.kind === 'not_configured') throw new AiNotConfiguredError();
-        if (error.kind === 'unsupported') throw new AiUnsupportedFileError(error.message);
-        throw new AiRequestError(error.message, error.status);
-      }
-      throw error;
+      throw translateError(error);
     }
   }
 
