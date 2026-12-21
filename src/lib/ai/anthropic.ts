@@ -1,10 +1,9 @@
 // Server only. This file reads a secret key, so never import it from a client component.
-// It is the single door to the AI service. Provider: AI_PROVIDER=gemini|groq|openrouter|cloudflare|anthropic, otherwise the first
-// key found in this order: GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY, then Cloudflare (account ID + API token).
+// It is the single door to the AI service. Provider: AI_PROVIDER=gemini|groq|openrouter|anthropic, otherwise the first
+// key found in this order: GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY.
 // File name kept so no other file changes.
 
-import { CloudflareAiError, askCloudflare, isCloudflareConfigured } from './cloudflare';
-import { GeminiError, askGemini, isGeminiConfigured } from './gemini';
+import { DEFAULT_DESCRIBE_MODEL, GeminiError, askGemini, isGeminiConfigured } from './gemini';
 import { GroqError, askGroq, isGroqConfigured } from './groq';
 import { OpenRouterError, askOpenRouter, isOpenRouterConfigured } from './openrouter';
 
@@ -16,7 +15,7 @@ export type AiFile = { mime: AiMime; bytes: Uint8Array };
 
 export class AiNotConfiguredError extends Error {
   constructor() {
-    super('No AI key is set (GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY or CLOUDFLARE_API_TOKEN).');
+    super('No AI key is set (GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY or ANTHROPIC_API_KEY).');
     this.name = 'AiNotConfiguredError';
   }
 }
@@ -38,17 +37,14 @@ export class AiUnsupportedFileError extends AiRequestError {
   }
 }
 
-type Provider = 'gemini' | 'groq' | 'openrouter' | 'cloudflare' | 'anthropic';
+type Provider = 'gemini' | 'groq' | 'openrouter' | 'anthropic';
 
 function provider(): Provider {
   const chosen = process.env.AI_PROVIDER;
-  if (chosen === 'gemini' || chosen === 'groq' || chosen === 'openrouter' || chosen === 'cloudflare' || chosen === 'anthropic') {
-    return chosen;
-  }
+  if (chosen === 'gemini' || chosen === 'groq' || chosen === 'openrouter' || chosen === 'anthropic') return chosen;
   if (isGeminiConfigured()) return 'gemini';
   if (isGroqConfigured()) return 'groq';
   if (isOpenRouterConfigured()) return 'openrouter';
-  if (!process.env.ANTHROPIC_API_KEY && isCloudflareConfigured()) return 'cloudflare';
   return 'anthropic';
 }
 
@@ -57,18 +53,12 @@ export function isAiConfigured(): boolean {
   if (p === 'gemini') return isGeminiConfigured();
   if (p === 'groq') return isGroqConfigured();
   if (p === 'openrouter') return isOpenRouterConfigured();
-  if (p === 'cloudflare') return isCloudflareConfigured();
   return Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
 // Turns a provider's own error into the app's shared AI errors. Other errors pass through unchanged.
 function translateError(error: unknown): unknown {
-  if (
-    error instanceof GeminiError ||
-    error instanceof GroqError ||
-    error instanceof OpenRouterError ||
-    error instanceof CloudflareAiError
-  ) {
+  if (error instanceof GeminiError || error instanceof GroqError || error instanceof OpenRouterError) {
     if (error.kind === 'not_configured') return new AiNotConfiguredError();
     if (error.kind === 'unsupported') return new AiUnsupportedFileError(error.message);
     return new AiRequestError(error.message, error.status);
@@ -76,18 +66,29 @@ function translateError(error: unknown): unknown {
   return error;
 }
 
-// Step 1 of the design read: the "eyes". When Cloudflare is set up, the Cloudflare vision model looks at the file.
-// Otherwise the normal provider does.
+// Step 1 of the design read: the "eyes". Whenever GEMINI_API_KEY is set, Gemini looks at the file, whatever AI_PROVIDER says.
+//  - purpose 'measure': the main Gemini model (GEMINI_MODEL, default gemini-3.8-flash) returns the measurements as JSON.
+//  - purpose 'describe': the lighter Gemini model (GEMINI_DESCRIBE_MODEL, default gemini-3.5-flash-lite) writes a long description.
+// Without a Gemini key, 'measure' falls back to the normal provider. 'describe' is only asked for when Gemini is set up.
 export async function askVision(opts: {
+  purpose: 'measure' | 'describe';
   system: string;
   instruction: string;
   file: AiFile;
   maxTokens?: number;
   timeoutMs?: number;
 }): Promise<string> {
-  if (!isCloudflareConfigured()) return askAboutFile(opts);
+  const { purpose, ...rest } = opts;
+  if (!isGeminiConfigured()) return askAboutFile(rest);
   try {
-    return await askCloudflare(opts);
+    if (purpose === 'describe') {
+      return await askGemini({
+        ...rest,
+        model: process.env.GEMINI_DESCRIBE_MODEL || DEFAULT_DESCRIBE_MODEL,
+        json: false,
+      });
+    }
+    return await askGemini(rest);
   } catch (error) {
     throw translateError(error);
   }
@@ -104,7 +105,7 @@ export async function askAboutFile(opts: {
   const chosen = provider();
 
   if (chosen !== 'anthropic') {
-    const ask = { gemini: askGemini, groq: askGroq, openrouter: askOpenRouter, cloudflare: askCloudflare }[chosen];
+    const ask = { gemini: askGemini, groq: askGroq, openrouter: askOpenRouter }[chosen];
     try {
       return await ask(opts);
     } catch (error) {

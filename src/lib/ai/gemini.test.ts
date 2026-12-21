@@ -36,6 +36,21 @@ describe('askGemini', () => {
     expect(body.generationConfig.responseMimeType).toBe('application/json');
   });
 
+  it('can use another model and plain prose for one call', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'test-key');
+    vi.stubEnv('GEMINI_MODEL', '');
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'a long description' }] } }] })));
+    vi.stubGlobal('fetch', fetchMock);
+    const text = await askGemini({ ...opts, model: 'gemini-3.5-flash-lite', json: false });
+    expect(text).toBe('a long description');
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain('gemini-3.5-flash-lite:generateContent');
+    const body = JSON.parse(init.body as string);
+    expect(body.generationConfig.responseMimeType).toBeUndefined();
+  });
+
   it('accepts a PDF', async () => {
     vi.stubEnv('GEMINI_API_KEY', 'test-key');
     vi.stubGlobal(

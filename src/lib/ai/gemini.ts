@@ -4,6 +4,8 @@
 const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 // Check https://ai.google.dev/gemini-api/docs/models if this ever returns 404. GEMINI_MODEL overrides it.
 const DEFAULT_MODEL = 'gemini-3.8-flash';
+// The lighter model that writes the long description of the form. GEMINI_DESCRIBE_MODEL overrides it.
+export const DEFAULT_DESCRIBE_MODEL = 'gemini-3.5-flash-lite';
 // Inline file data must stay well below Google's request size limit (about 20 MB in total).
 const MAX_FILE_BYTES = 12_000_000;
 
@@ -23,12 +25,15 @@ export function isGeminiConfigured(): boolean {
 }
 
 // Sends one invoice file (image or PDF) and one instruction, and returns the model's text answer.
+// model: use a different Gemini model for this one call. json: false lets the model answer in plain prose.
 export async function askGemini(opts: {
   system: string;
   instruction: string;
   file: { mime: string; bytes: Uint8Array };
   maxTokens?: number;
   timeoutMs?: number;
+  model?: string;
+  json?: boolean;
 }): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new GeminiError('not_configured', 'GEMINI_API_KEY is not set.');
@@ -36,10 +41,11 @@ export async function askGemini(opts: {
     throw new GeminiError('unsupported', 'This file is too large for the AI reader. Please upload a smaller file.');
   }
 
-  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+  const model = opts.model || process.env.GEMINI_MODEL || DEFAULT_MODEL;
   const data = Buffer.from(opts.file.bytes).toString('base64');
   // Gemini 3 models: keep thinking short (faster, fewer tokens against the free limits).
   const thinking = model.startsWith('gemini-3') ? { thinkingConfig: { thinkingLevel: 'low' } } : {};
+  const jsonMode = opts.json === false ? {} : { responseMimeType: 'application/json' };
 
   let res: Response;
   try {
@@ -57,7 +63,7 @@ export async function askGemini(opts: {
         ],
         generationConfig: {
           maxOutputTokens: opts.maxTokens ?? 8000,
-          responseMimeType: 'application/json',
+          ...jsonMode,
           ...thinking,
         },
       }),
