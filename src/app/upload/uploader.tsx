@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { ui } from '@/components/ui';
 import { MAX_UPLOAD_BYTES } from '@/lib/files';
@@ -21,6 +21,9 @@ export function Uploader() {
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Stays true while the next page (which reads the invoice with AI) is loading.
+  const [navigating, startNavigation] = useTransition();
+  const busy = uploading || navigating;
 
   async function choose(event: React.ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files?.[0];
@@ -68,7 +71,8 @@ export function Uploader() {
       }
       if (request.status === 200 && payload.path) {
         setProgress(100);
-        router.push(`/designer?sample=${encodeURIComponent(payload.path)}`);
+        const next = `/designer?sample=${encodeURIComponent(payload.path)}`;
+        startNavigation(() => router.push(next));
         return;
       }
       setError(payload.error ?? 'The upload failed. Please try again.');
@@ -107,14 +111,14 @@ export function Uploader() {
             </div>
             <button
               type='button'
-              disabled={uploading}
+              disabled={busy}
               onClick={() => inputRef.current?.click()}
               className='shrink-0 text-sm font-medium text-blue-600 disabled:opacity-50'
             >
               Replace
             </button>
           </div>
-          {(uploading || progress > 0) && (
+          {(busy || progress > 0) && (
             <div className='mt-3'>
               <div
                 className='h-2 overflow-hidden rounded-full bg-slate-100'
@@ -125,7 +129,9 @@ export function Uploader() {
               >
                 <div className='h-full bg-blue-600 transition-all' style={{ width: `${progress}%` }} />
               </div>
-              <p className='mt-1 text-xs text-slate-500'>{progress}% uploaded</p>
+              <p className='mt-1 text-xs text-slate-500'>
+                {navigating ? 'Reading your invoice design. This can take up to a minute, please wait.' : `${progress}% uploaded`}
+              </p>
             </div>
           )}
         </div>
@@ -134,8 +140,8 @@ export function Uploader() {
       <p className={ui.notice}>Required to create your invoice template.</p>
       {error && <p className={ui.error} role='alert'>{error}</p>}
 
-      <button type='button' onClick={upload} disabled={!file || uploading} className={ui.primary}>
-        {uploading ? 'Uploading...' : 'Continue'}
+      <button type='button' onClick={upload} disabled={!file || busy} className={ui.primary}>
+        {uploading ? 'Uploading...' : navigating ? 'Reading your invoice...' : 'Continue'}
       </button>
     </div>
   );

@@ -74,6 +74,8 @@ export async function askGemini(opts: {
   }
   // The response body is never shown to users because it can echo parts of the request.
   if (!res.ok) {
+    // Server log only (Vercel runtime logs). Status and model only, never the request or the body.
+    console.error('[gemini]', JSON.stringify({ status: res.status, model }));
     const busy = res.status === 429 ? ' The AI is busy, please wait a minute and try again.' : '';
     throw new GeminiError('request', `The AI service returned an error (${res.status}).${busy}`, res.status);
   }

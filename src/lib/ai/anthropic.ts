@@ -109,6 +109,18 @@ export async function askAboutFile(opts: {
     try {
       return await ask(opts);
     } catch (error) {
+      // The chosen provider failed (busy, down, or cannot read this file type). Gemini, when set up, gets one try
+      // so the upload does not end in the standard layout just because a free provider had an outage.
+      const providerFailed =
+        error instanceof GroqError || error instanceof OpenRouterError || error instanceof GeminiError;
+      if (providerFailed && chosen !== 'gemini' && isGeminiConfigured()) {
+        console.error('[ai] falling back to Gemini because', chosen, 'failed');
+        try {
+          return await askGemini(opts);
+        } catch (fallbackError) {
+          throw translateError(fallbackError);
+        }
+      }
       throw translateError(error);
     }
   }
