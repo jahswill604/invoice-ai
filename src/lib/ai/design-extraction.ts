@@ -39,7 +39,7 @@ Shape:
  "boxes":[{"label":"for example TOTAL box","x":0,"y":0,"w":0,"h":0}],
  "has":{"qr":false,"logo":false,"subtotal":false,"tax":false,"discount":false}}
 
-Rules: count every ruled row inside the table carefully. List table columns left to right. widthPercentOfTable values must add up to 100. A heading split over two sub-columns (for example AMOUNT with N and K under it) counts as ONE column called AMOUNT. Write each printed label exactly as printed.`;
+Rules: list EVERY printed text, including notes, terms, policies, disclaimers, footer lines, contact details and signature labels. Never skip a line because it looks minor. Count every ruled row inside the table carefully. List table columns left to right. widthPercentOfTable values must add up to 100. A heading split over two sub-columns (for example AMOUNT with N and K under it) counts as ONE column called AMOUNT. Write each printed label exactly as printed.`;
 
 export const READ_INSTRUCTION = 'Measure this form now and return the JSON.';
 
@@ -61,8 +61,9 @@ Cover, in this order:
 5. Totals, amount in words, payment details, notes, signature areas, stamps, footer text and any QR code. Only say a part exists if it is really printed.
 6. Colours as hex estimates, and spacing: how far apart the main blocks are.
 7. Anything unusual: watermarks, slanted text, decorative shapes, rounded corners.
+8. Full text transcription: write out EVERY printed or handwritten write-up exactly as it appears (wording, spelling, numbers, currency symbols and casing), including business details, titles, labels, notes, terms, policies, disclaimers, footer lines and signature labels. Never skip a line because it looks like a note or footer. If a line is partly unclear or cut off, write what is clear and mark the rest as [unclear: ...]. Never invent text.
 
-Be precise and complete. Do not guess parts that are not there. Keep it under 1500 words.`;
+Be precise and complete. Do not guess parts that are not there. Keep it under 2500 words.`;
 
 export const DESCRIBE_INSTRUCTION = 'Describe this form in full detail now.';
 
@@ -101,7 +102,8 @@ FIDELITY RULES (the result must look like the original form, not a generic invoi
 6. A boxed TOTAL is a box with a border and no fill, plus a text element {{totals.grandTotal}}. Do not add Subtotal, Tax, Discount, QR code or payment parts unless the measurements say the form has them.
 7. A script or handwritten shop name: use fontFamily Times with fontWeight bold, large size, in the main colour. There is no script font, so use the closest.
 8. Use the main colour as theme.primary. Lines and table borders use the measured line colour with borderWidth about 0.3.
-9. Recreate borders, lines, background colours, signature area and footer. Do not invent parts that are not in the file.`;
+9. Recreate borders, lines, background colours, signature area and footer. Do not invent parts that are not in the file.
+10. WRITE-UPS: keep every printed write-up that is not a filled-in transaction value (the shop's own details, titles, labels, notes, terms, policies, disclaimers, footer lines, signature labels) as a text element with its exact wording, spelling, numbers and casing. Never drop a line because it looks like a note or footer. If part of a line is unclear, write what is clear and put [unclear: ...] for the rest. Never invent words.`;
 
 export const DESIGN_INSTRUCTION =
   'Analyse this invoice and return the blank template JSON now. Remember: design only, tokens for every live field.';
@@ -142,7 +144,7 @@ async function describeForm(file: AiFile): Promise<string | null> {
       system: DESCRIBE_SYSTEM_PROMPT,
       instruction: DESCRIBE_INSTRUCTION,
       file,
-      maxTokens: 4000,
+      maxTokens: 6000,
       timeoutMs: 60_000,
     });
     const text = answer.trim();
@@ -185,6 +187,16 @@ export function flagLeftoverData(template: TemplateDoc): string[] {
   return notes.slice(0, 10);
 }
 
+// Warns about text the AI marked as unclear, so the user checks it against the original invoice.
+export function flagUnclearText(template: TemplateDoc): string[] {
+  const notes: string[] = [];
+  for (const el of template.elements) {
+    if (el.type !== 'text' || !/\[unclear/i.test(el.text)) continue;
+    notes.push(`Double-check the text "${el.text.slice(0, 40)}". The AI could not read part of it clearly.`);
+  }
+  return notes.slice(0, 10);
+}
+
 function fallback(reason: string): AnalysisResult {
   return { template: defaultTemplate(), issues: [reason], source: 'fallback' };
 }
@@ -203,7 +215,7 @@ export async function analyseSample(file: AiFile): Promise<AnalysisResult> {
     if (!built) return fallback('The AI answer could not be read, so the standard layout is shown. You can design your own.');
     return {
       template: built.template,
-      issues: [...built.issues, ...flagLeftoverData(built.template)],
+      issues: [...built.issues, ...flagLeftoverData(built.template), ...flagUnclearText(built.template)],
       source: 'ai',
     };
   } catch (error) {
