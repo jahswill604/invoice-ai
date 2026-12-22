@@ -9,13 +9,13 @@ import { shrinkImage } from '@/lib/shrink-image';
 const noSubscribe = () => () => {};
 
 export function ExactCopy({ storageKey }: { storageKey: string }) {
+  const key = `${storageKey}:v2`;
   const frame = useRef<HTMLIFrameElement>(null);
-  // The last copy made on this phone or computer. It is null while the server renders.
   const stored = useSyncExternalStore(
     noSubscribe,
     () => {
       try {
-        return localStorage.getItem(storageKey);
+        return localStorage.getItem(key);
       } catch {
         return null;
       }
@@ -23,51 +23,59 @@ export function ExactCopy({ storageKey }: { storageKey: string }) {
     () => null,
   );
   const [made, setMade] = useState<string | null>(null);
+  const [last, setLast] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const sheet = made ?? (stored ? cleanSheet(stored) : null);
 
-  function save(html: string) {
+  const wrap = () => frame.current?.contentDocument?.querySelector('.wrap') ?? null;
+
+  function save() {
+    const html = wrap()?.innerHTML;
+    if (!html) return;
     try {
-      localStorage.setItem(storageKey, html);
+      localStorage.setItem(key, html);
     } catch {
       // Saving is a convenience only.
     }
   }
 
-  async function choose(event: React.ChangeEvent<HTMLInputElement>) {
-    const picked = event.target.files?.[0];
-    event.target.value = '';
-    if (!picked) return;
+  async function send(picked: File) {
+    setLast(picked);
     setBusy(true);
-    setMessage('Copying your invoice and checking it. This can take a few minutes.');
+    setMessage('Copying your invoice. This stops after 3 minutes at most.');
     try {
       const body = new FormData();
       body.append('file', await shrinkImage(picked).catch(() => picked));
-      const res = await fetch('/api/design/exact', { method: 'POST', body });
-      const data = (await res.json()) as { ok: boolean; sheet?: string; checked?: boolean; message?: string };
+      const res = await fetch('/api/design/exact', { method: 'POST', body, signal: AbortSignal.timeout(180_000) });
+      const data = (await res.json()) as { ok: boolean; sheet?: string; tokens?: number; message?: string };
       if (data.ok && data.sheet) {
         setMade(data.sheet);
-        save(data.sheet);
-        setMessage(
-          data.checked
-            ? 'Checked against your file. Please still compare the phone numbers and address.'
-            : 'The second check did not finish, so compare every line with your paper invoice.',
-        );
+        try {
+          localStorage.setItem(key, data.sheet);
+        } catch {
+          // Saving is a convenience only.
+        }
+        setLast(null);
+        setMessage(`Done (${data.tokens ?? 0} AI tokens). Compare every word and number with your paper.`);
       } else {
         setMessage(data.message ?? 'Something went wrong. Please try again.');
       }
     } catch {
-      setMessage('The upload failed. Check your connection and try again.');
+      setMessage('This took too long or the connection failed. Please try again.');
     }
     setBusy(false);
   }
 
-  const current = () => frame.current?.contentDocument?.querySelector('main') ?? null;
+  function choose(event: React.ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    event.target.value = '';
+    if (picked) void send(picked);
+  }
 
   function onLoad() {
     const doc = frame.current?.contentDocument;
-    if (!doc || !frame.current) return;
+    if (!doc) return;
     const resize = () => {
       if (frame.current) frame.current.style.height = `${doc.body.scrollHeight + 8}px`;
     };
@@ -75,29 +83,29 @@ export function ExactCopy({ storageKey }: { storageKey: string }) {
     void doc.fonts.ready.then(resize);
     doc.addEventListener('input', () => {
       resize();
-      const main = current();
-      if (main) save(main.outerHTML);
+      save();
     });
   }
 
   function clear() {
-    const main = current();
-    if (!main) return;
-    main.querySelectorAll('.editable-line, .editable-cell, [aria-label="Total Amount"]').forEach((el) => {
-      el.textContent = '';
-    });
-    save(main.outerHTML);
+    wrap()
+      ?.querySelectorAll('[contenteditable]:not([data-keep])')
+      .forEach((el) => {
+        el.textContent = '';
+      });
+    save();
+    setMessage('Entered details have been cleared.');
   }
 
   function print() {
-    const main = current();
-    if (!main) return;
+    const html = wrap()?.innerHTML;
+    if (!html) return;
     const view = window.open('', '_blank');
     if (!view) {
       frame.current?.contentWindow?.print();
       return;
     }
-    view.document.write(buildDocument(main.outerHTML));
+    view.document.write(buildDocument(html));
     view.document.close();
     void view.document.fonts.ready.then(() => view.print());
   }
@@ -113,6 +121,9 @@ export function ExactCopy({ storageKey }: { storageKey: string }) {
           <input type='file' accept='image/jpeg,image/png,application/pdf' className='hidden' disabled={busy} onChange={choose} />
         </label>
         {message && <p className={`${ui.notice} mt-3`} role='status'>{message}</p>}
+        {last && !busy && (
+          <button type='button' className={`${ui.secondary} mt-3`} onClick={() => void send(last)}>Try again</button>
+        )}
       </div>
       {sheet && (
         <>
