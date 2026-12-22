@@ -83,7 +83,7 @@ export function ExactCopy({ storageKey }: { storageKey: string }) {
   function clear() {
     const main = current();
     if (!main) return;
-    main.querySelectorAll('.fill, td').forEach((el) => {
+    main.querySelectorAll('.editable-line, .editable-cell, [aria-label="Total Amount"]').forEach((el) => {
       el.textContent = '';
     });
     save(main.outerHTML);
