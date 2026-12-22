@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ui } from '@/components/ui';
 import { buildDocument, cleanSheet } from '@/lib/exact/sheet';
 import { shrinkImage } from '@/lib/shrink-image';
@@ -23,10 +23,21 @@ export function ExactCopy({ storageKey }: { storageKey: string }) {
     () => null,
   );
   const [made, setMade] = useState<string | null>(null);
+  const [account, setAccount] = useState<string | null>(null);
   const [last, setLast] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
-  const sheet = made ?? (stored ? cleanSheet(stored) : null);
+  // This device's working copy comes first; a new device gets the copy saved in the account.
+  const source = made ?? stored ?? account;
+  const sheet = source ? cleanSheet(source) : null;
+
+  useEffect(() => {
+    fetch('/api/design/saved')
+      .then((res) => res.json())
+      .then((data: { sheet?: string | null }) => setAccount(data.sheet ?? null))
+      .catch(() => {});
+  }, []);
 
   const wrap = () => frame.current?.contentDocument?.querySelector('.wrap') ?? null;
 
@@ -38,6 +49,29 @@ export function ExactCopy({ storageKey }: { storageKey: string }) {
     } catch {
       // Saving is a convenience only.
     }
+  }
+
+  // The account keeps the blank form: shop details stay, typed customer entries do not.
+  async function approve() {
+    const copy = wrap()?.cloneNode(true) as Element | undefined;
+    if (!copy) return;
+    copy.querySelectorAll('[contenteditable]:not([data-keep])').forEach((el) => {
+      el.textContent = '';
+    });
+    setSaving(true);
+    try {
+      const res = await fetch('/api/design/saved', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sheet: copy.innerHTML }),
+      });
+      if (!res.ok) throw new Error('save failed');
+      setAccount(copy.innerHTML);
+      setMessage('Saved to your account as your shop\'s invoice.');
+    } catch {
+      setMessage('We could not save it. Please try again.');
+    }
+    setSaving(false);
   }
 
   async function send(picked: File) {
@@ -57,7 +91,7 @@ export function ExactCopy({ storageKey }: { storageKey: string }) {
           // Saving is a convenience only.
         }
         setLast(null);
-        setMessage(`Done with ${data.model} (${data.tokens ?? 0} AI tokens). Compare every word and number with your paper.`);
+        setMessage(`Done with ${data.model} (${data.tokens ?? 0} AI tokens). Check it against your paper, then save it.`);
       } else {
         setMessage(data.message ?? 'Something went wrong. Please try again.');
       }
@@ -127,6 +161,9 @@ export function ExactCopy({ storageKey }: { storageKey: string }) {
       </div>
       {sheet && (
         <>
+          <button type='button' className={ui.primary} disabled={saving} onClick={() => void approve()}>
+            {saving ? 'Saving...' : 'Save as my shop\'s invoice'}
+          </button>
           <div className='flex gap-3'>
             <button type='button' className={ui.secondary} onClick={clear}>Clear fields</button>
             <button type='button' className={ui.primary} onClick={print}>Print / Save PDF</button>

@@ -1,25 +1,20 @@
 # Handoff: invoice-ai (22 Dec 2026)
 
-## Idea
-Any shop uploads a photo/PDF of its paper invoice and gets the same layout as an editable page. Eden's page (public/eden.html) is the model for editing; never change it. Owner is not a developer: use short plain language.
+The full project history, architecture and working rules are in docs/HANDOFF.md (dated 21 Dec). This file holds what changed since; merging the two is still to do.
 
-## Stack and history
-Next.js + TypeScript, Clerk, Supabase, Vercel. Earlier builds forced every upload into Eden's master layout, so other layouts came out wrong. Since merged and live: per-shop layout (sheet.ts sanitised CSS, cqw scaling, rows written by code; exact-copy.tsx 180 s limit, Try again, model and token count, localStorage :v2), then a Hydrogen backup.
+## Current direction
+- Each shop's uploaded invoice becomes its own editable copy (/copy). Eden's page (public/eden.html) is never changed.
+- Gemini only. Model order and time caps are in src/lib/exact/generate.ts; fix/slow-model may still need merging.
+- Owner is not a developer: short plain language, a plan and a yes before building, branch plus pull request, never merge. Save token credit. Attach the handoff after every feature.
 
-## Latest: branch feat/lite-backup
-- src/lib/exact/generate.ts tries, in order: gemini-3.8-flash, gemini-4-hydrogen, gemini-3.5-flash-lite, gemini-3.1-flash-lite. Moves on only for 503 or 429, within one 160 s limit. Medium thinking. Owner asked for the Flash-Lite models.
-- Live tests so far: 3.8 Flash and Hydrogen answered 503.
+## Latest: branch feat/save-copy (step 1)
+- New table exact_copies (one per user, row level security). Migration applied to the invoice-ai Supabase project.
+- src/app/api/design/saved/route.ts: GET and PUT, cleaned again on the server.
+- exact-copy.tsx: "Save as my shop's invoice" stores the blank form; a new device loads it.
+- Not tested: saving, loading on a second device.
 
-## Look and layout
-White paper on grey desk, max 700px, sizes in cqw, A4 print. Each shop's colours, fonts and blocks come from its own paper. Samples by hand (Agbeke, EISL, Aminu Aliyu) are the quality target.
-
-## Not done / next
-1. Owner tests and reports model, tokens and differences.
-2. Four-corner straightening and rotate.
-3. Save approved page per business in Supabase with row access rules.
-4. Logo upload, "Fix this" box, unsure-word list.
-Not tested: live AI copy, phone display, typing, print, vitest.
-Waiting on owner: Gemini limits screenshot, larger photos plus a fourth invoice, whether eden.html should stay public.
-
-## How to work
-Plan in simple words and get a yes before changes. Work on a branch in github.com/jahswill604/invoice-ai, open a pull request, never merge. Push every feature at once, update this file and attach it in chat. Use best practice and say why. Stay with Gemini. Save token credit (small edits, no repeated calls); other AI agents must do the same. Say what was not tested.
+## Next steps
+2. Create New Invoice fills this copy from a later upload (customer, items, amounts), with review.
+3. Save each invoice with its QR code, history, PDF and Print.
+4. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.
+5. Logo and other design controls.
