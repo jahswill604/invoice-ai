@@ -6,17 +6,15 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - Each shop's uploaded invoice becomes its own editable copy (/copy). Eden's page (public/eden.html) is never changed.
 - Gemini only. Owner is not a developer: short plain language, a plan and a yes before building, branch plus pull request, never merge. Save token credit. Attach the handoff after every feature.
 
-## Done
-- Per-shop copy with model backups (merged).
-- Step 1: Save as my shop's invoice, table exact_copies, /api/design/saved (merged, PR 14).
+## Done (merged)
+- Per-shop copy with model backups. Step 1: save the blank copy (exact_copies). Step 2: /copy/new fills it from an upload.
 
-## Latest: branch feat/fill-invoice (step 2)
-- /copy/new: upload details, one Gemini call maps them to the saved form, extra rows added for that invoice, total mismatch and unsure fields flagged. Nothing is saved yet.
-- Files: src/lib/exact/fill.ts, src/app/api/design/fill/route.ts, src/app/copy/new/.
-- Not tested with a real upload.
-- fix/slow-model (90 s cap on 3.8 for copying) was not merged when this was built.
+## Latest: branch feat/save-invoice (step 3)
+- Finish and Save Invoice on /copy/new: owner types the total, saved in invoices with new column exact_sheet (migration applied). Number is INV-date-code. Same content reuses the key, so no duplicate QR.
+- /copy/saved/[id]: read-only invoice with QR, Print / Save PDF, Void. Old /invoices/[id] redirects there. Existing /verify page and history are reused.
+- Not tested: save, QR scan, history, void, print page fit. fix/slow-model may still be unmerged.
 
 ## Next steps
-3. Save each invoice with its QR code, history, PDF and Print.
-4. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.
-5. Logo and other design controls.
+4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
+5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.
+6. Logo and other design controls.

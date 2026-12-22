@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { redirect } from 'next/navigation';
 import { layoutInvoice, type LaidOutPage } from './layout';
 import { qrModules } from './qr';
 import { invoiceDataFromRow, type StoredInvoice } from './stored';
@@ -9,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: string) => UUID.test(v);
 
 const COLUMNS =
-  'invoice_number, invoice_date, currency, customer_details_json, line_items_json, subtotal, tax, discount, grand_total, payment, notes, amount_in_words, business_snapshot_json, template_snapshot_json, qr_token, status, verification_status';
+  'invoice_number, invoice_date, currency, customer_details_json, line_items_json, subtotal, tax, discount, grand_total, payment, notes, amount_in_words, business_snapshot_json, template_snapshot_json, qr_token, status, verification_status, exact_sheet';
 
 export type SavedInvoice = StoredInvoice & {
   template_snapshot_json: unknown;
@@ -41,6 +42,8 @@ export async function loadSavedInvoice(
     .maybeSingle();
   if (error) throw new Error('Could not load this invoice.');
   if (!data) return null;
+  // Invoices made from the shop's own copy have their own page.
+  if ((data as { exact_sheet?: string | null }).exact_sheet) redirect(`/copy/saved/${id}`);
   const row = data as unknown as SavedInvoice;
   const template = normalizeTemplate(row.template_snapshot_json);
   if (!template) throw new Error('This invoice design could not be read.');
