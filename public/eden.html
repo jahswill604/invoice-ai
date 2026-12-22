@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eden Kiddies Baby Shop - Editable Invoice</title>
+  <!-- Load Tailwind CSS for responsive layout and utility styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Google Fonts: Caveat for the script brand header & Inter for clean body/form text -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --navy: #1f2b8a;
+      --navy-dark: #161f66;
+      --paper-bg: #ffffff;
+      --desk-bg: #eef2f7;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--desk-bg);
+      color: var(--navy);
+      margin: 0;
+      padding: 0;
+    }
+
+    .brand-script {
+      font-family: 'Caveat', cursive;
+      color: var(--navy);
+      line-height: 0.95;
+      font-weight: 700;
+    }
+
+    .navy-text {
+      color: var(--navy);
+    }
+
+    .navy-bg {
+      background-color: var(--navy);
+    }
+
+    .navy-border {
+      border-color: var(--navy);
+    }
+
+    /* Editable inline fields */
+    .editable-line {
+      border-bottom: 1.5px solid var(--navy);
+      min-height: 1.5rem;
+      padding: 0.1rem 0.35rem;
+      outline: none;
+      transition: background-color 0.15s ease;
+    }
+
+    .editable-line:focus,
+    .editable-cell:focus,
+    .editable-box:focus {
+      background-color: rgba(31, 43, 138, 0.06);
+      outline: 2px solid rgba(31, 43, 138, 0.35);
+      border-radius: 3px;
+    }
+
+    /* Placeholder hint when empty */
+    [contenteditable="true"]:empty::before {
+      content: attr(data-placeholder);
+      color: rgba(31, 43, 138, 0.28);
+      font-style: italic;
+      pointer-events: none;
+    }
+
+    /* Invoice table styling matching the physical booklet */
+    .invoice-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1.5px solid var(--navy);
+      table-layout: fixed;
+    }
+
+    .invoice-table th,
+    .invoice-table td {
+      border: 1.25px solid var(--navy);
+      vertical-align: middle;
+    }
+
+    .invoice-table tbody tr {
+      height: 2.15rem;
+    }
+
+    .editable-cell {
+      width: 100%;
+      height: 100%;
+      min-height: 2rem;
+      padding: 0.2rem 0.4rem;
+      outline: none;
+      font-size: 0.875rem;
+      color: #111827;
+      word-break: break-word;
+      transition: background-color 0.12s ease;
+    }
+
+    .editable-box {
+      outline: none;
+      transition: background-color 0.15s ease;
+    }
+
+    /* Print styles: hide toolbar and shadow, fit cleanly on A4/Letter */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .invoice-sheet {
+        box-shadow: none !important;
+        margin: 0 auto !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 4mm 6mm !important;
+        border-radius: 0 !important;
+      }
+
+      [contenteditable="true"]:empty::before {
+        content: none !important;
+      }
+
+      .editable-line:focus,
+      .editable-cell:focus,
+      .editable-box:focus {
+        background-color: transparent !important;
+        outline: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen py-6 px-3 sm:px-6">
+
+  <!-- Action Toolbar Outside the Invoice Sheet (Hidden during print) -->
+  <div class="no-print max-w-4xl mx-auto mb-5 bg-white border border-slate-200 rounded-xl shadow-sm p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5">
+      <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg navy-bg text-white font-bold text-sm">EK</span>
+      <div>
+        <h1 class="text-sm sm:text-base font-semibold text-slate-800">Eden Kiddies Baby Shop — Digital Invoice Form</h1>
+        <p class="text-xs text-slate-500">Click any line, number, or table cell to type directly. Use Print / Save PDF when ready.</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
+      <button
+        type="button"
+        id="clearFormBtn"
+        class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium border border-slate-300 text-slate-700 hover:bg-slate-100 active:scale-[0.99] transition cursor-pointer"
+      >
+        Clear Fields
+      </button>
+      <button
+        type="button"
+        id="printInvoiceBtn"
+        class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold navy-bg hover:opacity-95 text-white shadow-sm active:scale-[0.99] transition flex items-center gap-2 cursor-pointer"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+        </svg>
+        Print / Save PDF
+      </button>
+    </div>
+  </div>
+
+  <!-- Optional Non-Blocking Status Banner -->
+  <div id="statusBanner" class="no-print hidden max-w-4xl mx-auto mb-4 px-4 py-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs sm:text-sm flex items-center justify-between">
+    <span id="statusMessage">Invoice fields cleared.</span>
+    <button type="button" id="dismissBannerBtn" class="text-indigo-700 font-semibold ml-4 hover:underline cursor-pointer">Dismiss</button>
+  </div>
+
+  <!-- Main Printable Invoice Sheet -->
+  <main class="invoice-sheet max-w-4xl mx-auto bg-white rounded-xl shadow-lg p-5 sm:p-9 md:p-11">
+
+    <!-- Top Header: Brand Script on Left, Shop Contact Info with Navy Icons on Right -->
+    <header class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+      <!-- Left: Stylish Navy Blue Script/Cursive Brand Name -->
+      <div class="pt-1">
+        <div
+          contenteditable="true"
+          data-placeholder="Eden Kiddies Baby Shop"
+          aria-label="Shop Name"
+          class="brand-script text-4xl sm:text-5xl md:text-[3.35rem] editable-box inline-block"
+        >Eden Kiddies<br />Baby Shop</div>
+      </div>
+
+      <!-- Right: Navy Blue Icons & Contact Details -->
+      <div class="space-y-1.5 text-xs sm:text-[13.5px] font-bold navy-text sm:max-w-[340px]">
+        <!-- Location -->
+        <div class="flex items-start gap-2">
+          <span class="mt-0.5 shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full navy-bg text-white">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
+              <path fill-rule="evenodd" d="M11.54 22.351l.07.04.028.016a.76.76 0 00.723 0l.028-.015.071-.041a16.975 16.975 0 001.144-.742 19.58 19.58 0 002.683-2.282c1.944-1.99 3.963-4.98 3.963-8.827a8.25 8.25 0 00-16.5 0c0 3.846 2.02 6.837 3.963 8.827a19.58 19.58 0 002.682 2.282 16.975 16.975 0 001.145.742zM12 13.5a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" />
+            </svg>
+          </span>
+          <span
+            contenteditable="true"
+            data-placeholder="Shop address"
+            aria-label="Shop Address"
+            class="editable-box leading-snug"
+          >Shop 167 Fst new building material market, Kubwa Abuja</span>
+        </div>
+
+        <!-- Email -->
+        <div class="flex items-center gap-2">
+          <span class="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded navy-border border-[1.75px] navy-text">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M1.5 8.67v8.58a3 3 0 003 3h15a3 3 0 003-3V8.67l-8.928 5.493a3 3 0 01-3.144 0L1.5 8.67z" />
+              <path d="M22.5 6.908V6.75a3 3 0 00-3-3h-15a3 3 0 00-3 3v.158l9.714 5.978a1.5 1.5 0 001.572 0L22.5 6.908z" />
+            </svg>
+          </span>
+          <span
+            contenteditable="true"
+            data-placeholder="email@example.com"
+            aria-label="Shop Email"
+            class="editable-box break-all"
+          >edenkidsfashion@gmail.com</span>
+        </div>
+
+        <!-- Phone Numbers -->
+        <div class="flex items-center gap-2">
+          <span class="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full navy-border border-[1.75px] navy-text">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
+              <path fill-rule="evenodd" d="M1.5 4.5a3 3 0 013-3h1.372c.86 0 1.61.586 1.819 1.42l1.105 4.423a1.875 1.875 0 01-.694 1.955l-1.293.97c-.135.101-.164.249-.126.352a11.285 11.285 0 006.697 6.697c.103.038.25.009.352-.126l.97-1.293a1.875 1.875 0 011.955-.694l4.423 1.105c.834.209 1.42.959 1.42 1.82V19.5a3 3 0 01-3 3h-2.25C8.552 22.5 1.5 15.448 1.5 6.75V4.5z" clip-rule="evenodd" />
+            </svg>
+          </span>
+          <span
+            contenteditable="true"
+            data-placeholder="Phone numbers"
+            aria-label="Shop Phone Numbers"
+            class="editable-box"
+          >08154116410, 08144583169</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- INVOICE Badge & Editable Invoice Number Row -->
+    <section class="mt-5 mb-4 flex items-center justify-between">
+      <div class="w-1/4 hidden sm:block"></div>
+
+      <!-- Navy Blue INVOICE Badge -->
+      <div class="navy-bg text-white font-bold tracking-wider text-sm sm:text-base px-4 py-1 uppercase select-none">
+        INVOICE
+      </div>
+
+      <!-- Right: № 0001 Editable Invoice Number -->
+      <div class="flex items-baseline gap-1.5 navy-text">
+        <span class="text-xs sm:text-sm font-medium">№</span>
+        <span
+          contenteditable="true"
+          data-placeholder="0001"
+          aria-label="Invoice Number"
+          class="editable-box font-semibold text-lg sm:text-2xl tracking-wide border-b border-dotted navy-border px-2 min-w-[5.5rem] text-center"
+        >№ 0001</span>
+      </div>
+    </section>
+
+    <!-- Customer Name, Date, and Address Fields with Underlined Lines -->
+    <section class="space-y-2.5 mb-5 text-sm sm:text-base navy-text">
+      <!-- Row 1: Name (left) & Date (right) -->
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 sm:gap-6">
+        <div class="flex items-end flex-1">
+          <label class="font-medium shrink-0 pr-1.5">Name:</label>
+          <div
+            contenteditable="true"
+            data-placeholder="Enter customer name"
+            aria-label="Customer Name"
+            class="editable-line flex-1 text-gray-900 font-medium"
+          ></div>
+        </div>
+
+        <div class="flex items-end sm:w-56 md:w-64 shrink-0">
+          <label class="font-medium shrink-0 pr-1.5">Date:</label>
+          <div
+            contenteditable="true"
+            data-placeholder="DD/MM/YYYY"
+            aria-label="Invoice Date"
+            class="editable-line flex-1 text-gray-900 font-medium"
+          ></div>
+        </div>
+      </div>
+
+      <!-- Second Line under Name -->
+      <div class="sm:pr-[16.5rem]">
+        <div
+          contenteditable="true"
+          data-placeholder=""
+          aria-label="Customer Name Continuation"
+          class="editable-line w-full text-gray-900 font-medium"
+        ></div>
+      </div>
+
+      <!-- Row 2: Address -->
+      <div class="flex items-end sm:pr-[16.5rem]">
+        <label class="font-medium shrink-0 pr-1.5">Address:</label>
+        <div
+          contenteditable="true"
+          data-placeholder="Enter customer address"
+          aria-label="Customer Address"
+          class="editable-line flex-1 text-gray-900 font-medium"
+        ></div>
+      </div>
+
+      <!-- Second Line under Address -->
+      <div class="sm:pr-[16.5rem]">
+        <div
+          contenteditable="true"
+          data-placeholder=""
+          aria-label="Customer Address Continuation"
+          class="editable-line w-full text-gray-900 font-medium"
+        ></div>
+      </div>
+    </section>
+
+    <!-- Main Invoice Table: QTY | DESCRIPTION OF GOODS | RATE | AMOUNT (₦ / K) -->
+    <section>
+      <table class="invoice-table" aria-label="Invoice Items Table">
+        <thead>
+          <tr class="navy-bg text-white text-xs sm:text-sm font-bold uppercase tracking-wide">
+            <th rowspan="2" class="w-[12%] sm:w-[11%] py-2 text-center">QTY</th>
+            <th rowspan="2" class="w-[52%] sm:w-[55%] py-2 text-center">DESCRIPTION OF GOODS</th>
+            <th rowspan="2" class="w-[14%] sm:w-[12%] py-2 text-center">RATE</th>
+            <th colspan="2" class="w-[22%] py-1 text-center border-b border-white/40">AMOUNT</th>
+          </tr>
+          <tr class="navy-bg text-white text-xs sm:text-sm font-bold">
+            <th class="w-[14%] py-0.5 text-center">₦</th>
+            <th class="w-[8%] py-0.5 text-center">K</th>
+          </tr>
+        </thead>
+        <tbody id="invoiceTableBody">
+          <!-- Rows generated dynamically via JavaScript for clean structure and easy editing -->
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Below Table: Terms & Amount in Words on Left, TOTAL Box on Right -->
+    <section class="mt-2">
+      <div class="flex flex-col sm:flex-row justify-between items-start gap-3">
+        <!-- Left Terms -->
+        <p class="text-xs sm:text-[13px] font-semibold navy-text leading-snug sm:max-w-[72%]">
+          Goods sold and received in good condition are not returnable after payment.
+        </p>
+
+        <!-- Right TOTAL Label + Editable Total Box -->
+        <div class="flex items-stretch self-end sm:self-auto shrink-0">
+          <span class="text-xs sm:text-sm font-bold navy-text uppercase pr-2 flex items-center">TOTAL</span>
+          <div
+            contenteditable="true"
+            data-placeholder=""
+            aria-label="Total Amount"
+            class="editable-box w-28 sm:w-[7.2rem] h-8 border-[1.5px] navy-border px-2 flex items-center justify-end font-semibold text-sm text-gray-900"
+          ></div>
+        </div>
+      </div>
+
+      <!-- Amount in Words with Underlined Lines -->
+      <div class="mt-2.5 flex flex-col gap-2.5 navy-text">
+        <div class="flex items-end">
+          <label class="text-xs sm:text-sm font-medium shrink-0 pr-1.5">Amount in Words:</label>
+          <div
+            contenteditable="true"
+            data-placeholder="Type amount in words here..."
+            aria-label="Amount in Words"
+            class="editable-line flex-1 text-xs sm:text-sm text-gray-900 font-medium"
+          ></div>
+        </div>
+        <div
+          contenteditable="true"
+          data-placeholder=""
+          aria-label="Amount in Words Line 2"
+          class="editable-line w-full text-xs sm:text-sm text-gray-900 font-medium"
+        ></div>
+        <div
+          contenteditable="true"
+          data-placeholder=""
+          aria-label="Amount in Words Line 3"
+          class="editable-line w-full text-xs sm:text-sm text-gray-900 font-medium"
+        ></div>
+      </div>
+    </section>
+
+    <!-- Footer Signatures: Customer's Signature (Left) & For EDEN KIDDIES BABY SHOP (Right) -->
+    <footer class="mt-9 sm:mt-11 pt-2 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-8 navy-text">
+      <!-- Left Signature -->
+      <div class="w-56 sm:w-64">
+        <div
+          contenteditable="true"
+          data-placeholder=""
+          aria-label="Customer Signature"
+          class="editable-line w-full text-sm text-gray-900"
+        ></div>
+        <p class="text-xs sm:text-sm font-medium mt-1">Customer's Signature</p>
+      </div>
+
+      <!-- Right Signature -->
+      <div class="w-56 sm:w-64 self-end sm:self-auto sm:text-right">
+        <div
+          contenteditable="true"
+          data-placeholder=""
+          aria-label="Authorized Signature"
+          class="editable-line w-full text-sm text-gray-900"
+        ></div>
+        <p class="text-[11px] sm:text-xs font-bold uppercase tracking-tight mt-1">
+          For EDEN KIDDIES BABY SHOP
+        </p>
+      </div>
+    </footer>
+
+  </main>
+
+  <script>
+    /**
+     * Generates the invoice table rows matching the booklet layout.
+     * Each cell is directly clickable and editable via contenteditable="true".
+     */
+    function populateInvoiceRows(rowCount = 15) {
+      const tbody = document.getElementById('invoiceTableBody');
+      if (!tbody) return;
+
+      tbody.innerHTML = '';
+
+      for (let i = 0; i < rowCount; i++) {
+        const tr = document.createElement('tr');
+
+        // QTY cell
+        const tdQty = document.createElement('td');
+        const divQty = document.createElement('div');
+        divQty.className = 'editable-cell text-center font-medium';
+        divQty.contentEditable = 'true';
+        divQty.setAttribute('aria-label', `Row ${i + 1} Quantity`);
+        tdQty.appendChild(divQty);
+
+        // DESCRIPTION OF GOODS cell
+        const tdDesc = document.createElement('td');
+        const divDesc = document.createElement('div');
+        divDesc.className = 'editable-cell text-left';
+        divDesc.contentEditable = 'true';
+        divDesc.setAttribute('aria-label', `Row ${i + 1} Description of Goods`);
+        tdDesc.appendChild(divDesc);
+
+        // RATE cell
+        const tdRate = document.createElement('td');
+        const divRate = document.createElement('div');
+        divRate.className = 'editable-cell text-right';
+        divRate.contentEditable = 'true';
+        divRate.setAttribute('aria-label', `Row ${i + 1} Rate`);
+        tdRate.appendChild(divRate);
+
+        // AMOUNT Naira (₦) cell
+        const tdNaira = document.createElement('td');
+        const divNaira = document.createElement('div');
+        divNaira.className = 'editable-cell text-right font-medium';
+        divNaira.contentEditable = 'true';
+        divNaira.setAttribute('aria-label', `Row ${i + 1} Amount Naira`);
+        tdNaira.appendChild(divNaira);
+
+        // AMOUNT Kobo (K) cell
+        const tdKobo = document.createElement('td');
+        const divKobo = document.createElement('div');
+        divKobo.className = 'editable-cell text-center';
+        divKobo.contentEditable = 'true';
+        divKobo.setAttribute('aria-label', `Row ${i + 1} Amount Kobo`);
+        tdKobo.appendChild(divKobo);
+
+        tr.appendChild(tdQty);
+        tr.appendChild(tdDesc);
+        tr.appendChild(tdRate);
+        tr.appendChild(tdNaira);
+        tr.appendChild(tdKobo);
+
+        tbody.appendChild(tr);
+      }
+    }
+
+    /**
+     * Displays a clean non-blocking status banner above the invoice.
+     */
+    function showBanner(message) {
+      const banner = document.getElementById('statusBanner');
+      const msgEl = document.getElementById('statusMessage');
+      if (banner && msgEl) {
+        msgEl.textContent = message;
+        banner.classList.remove('hidden');
+      }
+    }
+
+    /**
+     * Clears user-entered text across editable fields while keeping shop header details intact.
+     */
+    function clearEditableEntries() {
+      try {
+        const sheet = document.querySelector('.invoice-sheet');
+        if (!sheet) return;
+
+        // Exclude shop header contact/brand defaults from clearing unless user edits them directly
+        const protectedLabels = new Set([
+          'Shop Name',
+          'Shop Address',
+          'Shop Email',
+          'Shop Phone Numbers'
+        ]);
+
+        const editables = sheet.querySelectorAll('[contenteditable="true"]');
+        editables.forEach((el) => {
+          const label = el.getAttribute('aria-label') || '';
+          if (label === 'Invoice Number') {
+            el.textContent = '№ 0001';
+          } else if (!protectedLabels.has(label)) {
+            el.textContent = '';
+          }
+        });
+
+        showBanner('Entered invoice details have been cleared.');
+      } catch (err) {
+        showBanner('Unable to clear fields at this moment.');
+      }
+    }
+
+    // Initialize table rows and button listeners when DOM is ready
+    document.addEventListener('DOMContentLoaded', () => {
+      populateInvoiceRows(15);
+
+      const printBtn = document.getElementById('printInvoiceBtn');
+      const clearBtn = document.getElementById('clearFormBtn');
+      const dismissBtn = document.getElementById('dismissBannerBtn');
+      const banner = document.getElementById('statusBanner');
+
+      if (printBtn) {
+        printBtn.addEventListener('click', () => {
+          window.print();
+        });
+      }
+
+      if (clearBtn) {
+        clearBtn.addEventListener('click', clearEditableEntries);
+      }
+
+      if (dismissBtn && banner) {
+        dismissBtn.addEventListener('click', () => {
+          banner.classList.add('hidden');
+        });
+      }
+    });
+  </script>
+</body>
+</html>
