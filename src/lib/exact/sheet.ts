@@ -1,35 +1,40 @@
-// The invoice page: the AI fills the owner's master markup, this file supplies the look.
-// Every text on it can be tapped and typed over, like a normal web form.
-import { ICONS, PAGE_CSS } from './reference';
-
-// No scripts can run and nothing can be loaded except the two fonts.
+// Each upload brings its own <style> and <main>. This file makes them safe and adds a small shared base.
 const CSP =
   "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:";
 
-export function buildDocument(body: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600;700&display=swap"><style>${PAGE_CSS}</style></head><body class="min-h-screen py-6 px-3 sm:px-6">${body}</body></html>`;
+const BASE_CSS = `*{box-sizing:border-box;margin:0}body{background:#e8ecea;padding:8px;font-family:Inter,Arial,sans-serif}
+.wrap{max-width:700px;margin:auto;container-type:inline-size}main{background:#fff;padding:3cqw;font-size:2.2cqw}
+table{width:100%;border-collapse:collapse;table-layout:fixed}tbody td{height:4.3cqw;overflow-wrap:anywhere}
+[contenteditable]{outline:none;min-height:1.2em;min-width:2em}[contenteditable]:focus{background:rgba(31,43,138,.1)}
+@media print{@page{size:A4;margin:8mm}body{background:#fff;padding:0}.wrap{max-width:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;
+
+export function buildDocument(sheet: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;700&family=Montserrat:wght@500;700;800&display=swap"><style>${BASE_CSS}</style></head><body><div class="wrap">${sheet}</div></body></html>`;
 }
 
-// Takes the model's answer and keeps only a safe <main class="sheet">. Returns null when there is none.
+// Returns a safe "<style>..</style><main>..</main>", or null when the answer has no usable page.
 export function cleanSheet(answer: string): string | null {
-  const found = answer.match(/<main\b[\s\S]*<\/main>/i);
-  if (!found) return null;
-  const safe = found[0]
+  const main = answer.match(/<main\b[\s\S]*<\/main>/i)?.[0];
+  const css = (answer.match(/<style\b[^>]*>([\s\S]*?)<\/style>/i)?.[1] ?? '')
+    .replace(/[\\<]/g, '')
+    .replace(/@import[^;]*;?/gi, '')
+    .replace(/url\s*\([^)]*\)/gi, 'none');
+  if (!main || !css.trim()) return null;
+  const safe = main
     .replace(/<(script|style|iframe|object|foreignObject)\b[\s\S]*?<\/\1\s*>/gi, '')
     .replace(/<\/?(script|style|iframe|object|embed|link|meta|base|form|a|img|use|image|animate|set)\b[^>]*>/gi, '')
     .replace(/[\s/]on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, ' ')
-    .replace(/\s(href|src|srcdoc|action)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  // Icons and empty ruled rows are written by code, exactly as in the master page.
-  return safe
-    .replace(/<i data-icon="(pin|mail|phone)"><\/i>/g, (_, name: string) => ICONS[name])
+    .replace(/\s(href|src|srcdoc|action)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    // The empty ruled rows are written by code, so the row count is exact and costs no tokens.
     .replace(/<tbody\b([^>]*)>\s*<\/tbody>/gi, (all, attrs: string) => {
       const rows = Math.min(40, Number(attrs.match(/data-rows="(\d+)"/)?.[1] ?? 0));
-      const aligns = (attrs.match(/data-align="([a-z,]+)"/)?.[1] ?? '').split(',').filter(Boolean).slice(0, 12);
-      if (!rows || aligns.length === 0) return all;
+      const aligns = (attrs.match(/data-align="([a-z, ]+)"/)?.[1] ?? '').split(',').slice(0, 12);
+      if (!rows) return all;
       const cells = aligns.map((a) => {
-        const align = a === 'center' || a === 'right' ? a : 'left';
-        return `<td><div class="editable-cell text-${align} font-medium" contenteditable="true"></div></td>`;
+        const align = a.trim() === 'center' || a.trim() === 'right' ? a.trim() : 'left';
+        return `<td contenteditable="true" aria-label="Item cell" style="text-align:${align}"></td>`;
       });
       return `<tbody>${`<tr>${cells.join('')}</tr>`.repeat(rows)}</tbody>`;
     });
+  return `<style>${css}</style>${safe}`;
 }
