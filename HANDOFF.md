@@ -14,6 +14,11 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - /copy/saved/[id]: read-only invoice with QR, Print / Save PDF, Void. Old /invoices/[id] redirects there. Existing /verify page and history are reused.
 - Not tested: save, QR scan, history, void, print page fit. fix/slow-model may still be unmerged.
 
+## Branch fix/one-page-pdf
+- Print / Save PDF on /copy, /copy/new and saved invoices now shrinks the invoice to one page (src/lib/exact/print.ts). eden.html untouched.
+- Tested with desktop Chromium PDFs on A4 and Letter. Not tested on a real phone.
+- feat/save-invoice is merged (PR #17). 3 tests in sheet.test.ts already fail on main; not fixed.
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.
