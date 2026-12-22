@@ -48,7 +48,7 @@ export function ExactCopy({ storageKey }: { storageKey: string }) {
       const body = new FormData();
       body.append('file', await shrinkImage(picked).catch(() => picked));
       const res = await fetch('/api/design/exact', { method: 'POST', body, signal: AbortSignal.timeout(180_000) });
-      const data = (await res.json()) as { ok: boolean; sheet?: string; tokens?: number; message?: string };
+      const data = (await res.json()) as { ok: boolean; sheet?: string; tokens?: number; model?: string; message?: string };
       if (data.ok && data.sheet) {
         setMade(data.sheet);
         try {
@@ -57,7 +57,7 @@ export function ExactCopy({ storageKey }: { storageKey: string }) {
           // Saving is a convenience only.
         }
         setLast(null);
-        setMessage(`Done (${data.tokens ?? 0} AI tokens). Compare every word and number with your paper.`);
+        setMessage(`Done with ${data.model} (${data.tokens ?? 0} AI tokens). Compare every word and number with your paper.`);
       } else {
         setMessage(data.message ?? 'Something went wrong. Please try again.');
       }
