@@ -1,4 +1,5 @@
 import { TOKENS, defaultTemplate } from '../invoice/defaults';
+import { fitToPage } from '../invoice/fit';
 import type { TemplateDoc } from '../invoice/types';
 import { normalizeTemplate } from '../invoice/validate';
 import {
@@ -213,9 +214,13 @@ export async function analyseSample(file: AiFile): Promise<AnalysisResult> {
     });
     const built = buildTemplateFromModelText(answer);
     if (!built) return fallback('The AI answer could not be read, so the standard layout is shown. You can design your own.');
+    const { template, fitted } = fitToPage(built.template);
+    const fitNotes = fitted
+      ? ['The AI placed the form too small, so it was stretched to fill the page. Check the positions.']
+      : [];
     return {
-      template: built.template,
-      issues: [...built.issues, ...flagLeftoverData(built.template), ...flagUnclearText(built.template)],
+      template,
+      issues: [...built.issues, ...fitNotes, ...flagLeftoverData(template), ...flagUnclearText(template)],
       source: 'ai',
     };
   } catch (error) {
