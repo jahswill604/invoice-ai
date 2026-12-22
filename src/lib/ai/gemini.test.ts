@@ -7,6 +7,7 @@ const opts = { system: 'sys', instruction: 'read it', file };
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('askGemini', () => {
@@ -61,6 +62,7 @@ describe('askGemini', () => {
   });
 
   it('reports an error number without leaking the response body', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubEnv('GEMINI_API_KEY', 'test-key');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('secret details', { status: 429 })));
     const error = (await askGemini(opts).catch((e) => e)) as GeminiError;
@@ -68,4 +70,52 @@ describe('askGemini', () => {
     expect(error.message).toContain('429');
     expect(error.message).not.toContain('secret');
   });
+});
+
+describe('askGemini overload handling', () => {
+  const okBody = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'fine' }] } }] }), { status: 200 });
+
+  it('retries the same model once after a 503', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('GEMINI_API_KEY', 'k');
+    vi.stubEnv('GEMINI_MODEL', '');
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response('x', { status: 503 })).mockResolvedValueOnce(okBody());
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(askGemini(opts)).resolves.toBe('fine');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1][0])).toContain('gemini-3.8-flash');
+  });
+
+  it('switches to the other Gemini model when the first stays overloaded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('GEMINI_API_KEY', 'k');
+    vi.stubEnv('GEMINI_MODEL', '');
+    vi.stubEnv('GEMINI_DESCRIBE_MODEL', '');
+    const fetchMock = vi.fn(async (url: string) =>
+      url.includes('gemini-3.8-flash') ? new Response('x', { status: 503 }) : okBody(),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(askGemini(opts)).resolves.toBe('fine');
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain('gemini-3.5-flash-lite');
+  });
+
+  it('uses the main model as the backup for the light model', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('GEMINI_API_KEY', 'k');
+    vi.stubEnv('GEMINI_MODEL', '');
+    vi.stubEnv('GEMINI_DESCRIBE_MODEL', '');
+    const fetchMock = vi.fn(async (url: string) =>
+      url.includes('gemini-3.5-flash-lite') ? new Response('x', { status: 404 }) : okBody(),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(askGemini({ ...opts, model: 'gemini-3.5-flash-lite' })).resolves.toBe('fine');
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain('gemini-3.8-flash');
+  });
+
+  it('gives up with the last status when both models fail', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('GEMINI_API_KEY', 'k');
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('x', { status: 503 })));
+    await expect(askGemini(opts)).rejects.toMatchObject({ status: 503 });
+  }, 15_000);
 });
