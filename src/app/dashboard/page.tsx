@@ -8,9 +8,8 @@ import { formatInvoiceMoney, invoiceCustomerName } from '@/lib/invoice/history';
 const ACTIONS: { label: string; href: string }[] = [
   { label: 'Create New Invoice', href: '/invoices/new' },
   { label: 'Eden Invoice (your code)', href: '/eden.html' },
-  { label: 'Copy an Invoice Exactly', href: '/copy' },
   { label: 'Upload Existing Invoice', href: '/invoices/new' },
-  { label: 'Customize Invoice Template', href: '/designer?edit=1' },
+  { label: 'Upload or Edit Invoice Design', href: '/copy' },
   { label: 'View All Invoices', href: '/invoices' },
   { label: 'Business Settings', href: '/settings' },
 ];
