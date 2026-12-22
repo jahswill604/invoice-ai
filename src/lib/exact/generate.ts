@@ -25,7 +25,7 @@ STRICT: omitting anything is a failure. Before answering, count on the file and 
 2. write-in lines, including blank continuation lines;
 3. table columns at the BOTTOM heading level. A heading such as AMOUNT usually has small sub-headings under it (₦ and K, or N and K): look closely under every heading. They need two heading rows, colspan on the top one, and one body column each;
 4. ruled rows;
-5. every sentence of terms, footer and signature text.
+5. every sentence of terms, footer and signature text.`;
 
 const FIRST = `You rebuild a printed invoice form as a web page.\n${RULES}\n${MARKUP}`;
 const CHECK = `You check a web page copy of a printed invoice form against the original file and fix every difference.
