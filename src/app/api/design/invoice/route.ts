@@ -5,7 +5,7 @@ import { loadSignature } from '@/lib/exact/signature-store';
 
 export async function POST(request: Request) {
   const { supabase, user, business } = await getAppState();
-  const body = (await request.json().catch(() => null)) as { sheet?: unknown; key?: unknown; customer?: unknown; total?: unknown; sign?: unknown; customerSignature?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { sheet?: unknown; key?: unknown; customer?: unknown; total?: unknown; sign?: unknown; customerSignature?: unknown; managerSignature?: unknown } | null;
   const sheet = typeof body?.sheet === 'string' && body.sheet.length <= 300_000 ? cleanSheet(body.sheet) : null;
   const total = Number(body?.total);
   const key = String(body?.key ?? '');
@@ -16,14 +16,16 @@ export async function POST(request: Request) {
   const find = () => supabase.from('invoices').select('id').eq('user_id', user.id).eq('client_key', key).maybeSingle();
   const existing = (await find()).data;
   if (existing) return Response.json({ ok: true, id: existing.id });
-  const signature = body?.sign === true ? await loadSignature(supabase, user.id) : null;
-  if (body?.sign === true && !signature) {
-    return Response.json({ ok: false, message: 'We could not load your signature. Try again, or turn it off.' }, { status: 500 });
+  // Signatures drawn or uploaded here belong to this invoice only and are never stored anywhere else.
+  const sent = (value: unknown) => (typeof value === 'string' && value ? value : null);
+  const customerSignature = sent(body?.customerSignature);
+  const managerSignature = sent(body?.managerSignature);
+  if ([customerSignature, managerSignature].some((s) => s && (s.length > 55_000 || !/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(s)))) {
+    return Response.json({ ok: false, message: 'Please add the signature again.' }, { status: 400 });
   }
-  // The customer's signature belongs to this invoice only and is never stored anywhere else.
-  const customerSignature = typeof body?.customerSignature === 'string' ? body.customerSignature : null;
-  if (customerSignature && (customerSignature.length > 55_000 || !/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(customerSignature))) {
-    return Response.json({ ok: false, message: 'Please add the customer signature again.' }, { status: 400 });
+  const signature = body?.sign === true ? await loadSignature(supabase, user.id) : managerSignature;
+  if (body?.sign === true && !signature) {
+    return Response.json({ ok: false, message: 'We could not load your saved signature. Try again, or remove it.' }, { status: 500 });
   }
   const signed = markSignature(markSignature(sheet, signature), customerSignature, 'customer');
   if (signed.length > 300_000) {

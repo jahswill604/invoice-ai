@@ -49,6 +49,9 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 ## Branch fix/small-signature-button
 - Customer signature button is now an icon with 'Upload' in the label's own font and size beside "Customer's Sign". feat/customer-signature is merged (PR #26).
 
+## Branch feat/manager-upload
+- "Upload" beside Manager's Sign too: use the saved signature, sign on screen, or upload (that invoice only). It replaces the "Add my signature" checkbox.
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.
