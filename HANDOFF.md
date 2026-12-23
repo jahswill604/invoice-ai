@@ -76,6 +76,11 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - Totals above NGN 100 billion (the server limit) now show a message straight away.
 - fix/iphone-typing is merged (PR #34).
 
+## Branch feat/sign-lines
+- Every signature line on any layout has its own Upload button (src/lib/exact/sign-lines.ts). The saved signature (private per account) is offered on own lines only; airline security, customs and similar lines get none. Owner confirmed Cargo Officer is own staff.
+- Invoices saved earlier keep their old placement (on the cargo form this may be the security line: void and redo).
+- fix/words-lines is merged (PR #35). Not tested signed in or on iPhone.
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.

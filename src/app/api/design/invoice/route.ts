@@ -1,11 +1,11 @@
 import { getAppState } from '@/lib/app-state';
 import { cleanSheet } from '@/lib/exact/sheet';
-import { markSignature } from '@/lib/exact/signature';
+import { markLines, signSlots } from '@/lib/exact/sign-lines';
 import { loadSignature } from '@/lib/exact/signature-store';
 
 export async function POST(request: Request) {
   const { supabase, user, business } = await getAppState();
-  const body = (await request.json().catch(() => null)) as { sheet?: unknown; key?: unknown; customer?: unknown; total?: unknown; sign?: unknown; customerSignature?: unknown; managerSignature?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { sheet?: unknown; key?: unknown; customer?: unknown; total?: unknown; signatures?: unknown } | null;
   const sheet = typeof body?.sheet === 'string' && body.sheet.length <= 300_000 ? cleanSheet(body.sheet) : null;
   const total = Number(body?.total);
   const key = String(body?.key ?? '');
@@ -17,17 +17,25 @@ export async function POST(request: Request) {
   const existing = (await find()).data;
   if (existing) return Response.json({ ok: true, id: existing.id });
   // Signatures drawn or uploaded here belong to this invoice only and are never stored anywhere else.
-  const sent = (value: unknown) => (typeof value === 'string' && value ? value : null);
-  const customerSignature = sent(body?.customerSignature);
-  const managerSignature = sent(body?.managerSignature);
-  if ([customerSignature, managerSignature].some((s) => s && (s.length > 55_000 || !/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(s)))) {
-    return Response.json({ ok: false, message: 'Please add the signature again.' }, { status: 400 });
+  const slots = signSlots(sheet);
+  const signatures: { key: string; data: string }[] = [];
+  for (const item of Array.isArray(body?.signatures) ? body.signatures.slice(0, 8) : []) {
+    const { key: line, saved, data } = (item ?? {}) as { key?: unknown; saved?: unknown; data?: unknown };
+    const slot = slots.find((s) => s.key === line);
+    // The saved signature is the business's own, so it never goes on a customer's line.
+    if (!slot || signatures.some((s) => s.key === slot.key) || (saved === true && slot.kind !== 'own')) {
+      return Response.json({ ok: false, message: 'Please add the signature again.' }, { status: 400 });
+    }
+    const image = saved === true ? await loadSignature(supabase, user.id) : data;
+    if (saved === true && !image) {
+      return Response.json({ ok: false, message: 'We could not load your saved signature. Try again, or remove it.' }, { status: 500 });
+    }
+    if (typeof image !== 'string' || (saved !== true && (image.length > 55_000 || !/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(image)))) {
+      return Response.json({ ok: false, message: 'Please add the signature again.' }, { status: 400 });
+    }
+    signatures.push({ key: slot.key, data: image });
   }
-  const signature = body?.sign === true ? await loadSignature(supabase, user.id) : managerSignature;
-  if (body?.sign === true && !signature) {
-    return Response.json({ ok: false, message: 'We could not load your saved signature. Try again, or remove it.' }, { status: 500 });
-  }
-  const signed = markSignature(markSignature(sheet, signature), customerSignature, 'customer');
+  const signed = markLines(sheet, signatures);
   if (signed.length > 300_000) {
     return Response.json({ ok: false, message: 'This invoice is too large to save with signatures.' }, { status: 400 });
   }
