@@ -65,6 +65,11 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - Changing an item in the Amount (or kobo) column adds the column up again and updates the total, the box below and the words. Quantity x rate is not calculated.
 - fix/total-in-words is merged (PR #32). Tested with desktop Chromium only, not signed in or on a phone.
 
+## Branch fix/iphone-typing
+- Owner uses iPhone and totals did not update when typing. Likely cause: WebKit bug 218086 (a sandboxed frame without allow-scripts does not pass events to the app). Added allow-scripts on /copy/new; the frame's CSP still blocks scripts.
+- Not confirmed on iPhone yet. The design editor (/copy, exact-copy.tsx) has the same setting and is not changed.
+- fix/add-up-items is merged (PR #33).
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.

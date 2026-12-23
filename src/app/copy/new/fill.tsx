@@ -217,7 +217,8 @@ export function NewInvoice({ manual }: { manual: boolean }) {
           <iframe
             ref={frame}
             title='New invoice'
-            sandbox='allow-same-origin allow-modals'
+            // allow-scripts lets iPhone Safari pass typing to the app. The page's own security rule still blocks scripts.
+            sandbox='allow-same-origin allow-modals allow-scripts'
             srcDoc={buildDocument(sheet)}
             onLoad={() => {
               resize();
