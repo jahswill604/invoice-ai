@@ -15,7 +15,7 @@ export function NewInvoice({ manual }: { manual: boolean }) {
   const [busy, setBusy] = useState(false);
   const [customer, setCustomer] = useState<string | null>(null);
   const [signing, setSigning] = useState(false);
-  const [spot, setSpot] = useState<{ top: number; left: number } | null>(null);
+  const [spot, setSpot] = useState<React.CSSProperties | null>(null);
   const [message, setMessage] = useState('Loading your saved invoice...');
 
   useEffect(() => {
@@ -38,15 +38,24 @@ export function NewInvoice({ manual }: { manual: boolean }) {
     placeButton();
   }
 
-  // The button sits over the invoice beside the words under the customer's line. It never prints.
+  // The button sits over the invoice beside the words under the customer's line, in the same lettering. It never prints.
   function placeButton() {
     const line = customerLine();
     if (!line) return setSpot(null);
     // Measure the words themselves, as their box is usually much wider than the text.
     const words = line.ownerDocument.createRange();
-    words.selectNodeContents(line.nextElementSibling ?? line);
+    const label = line.nextElementSibling ?? line;
+    words.selectNodeContents(label);
     const box = words.getBoundingClientRect();
-    setSpot({ top: box.top + box.height / 2, left: box.right + 4 });
+    const look = line.ownerDocument.defaultView!.getComputedStyle(label);
+    setSpot({
+      top: box.top + box.height / 2,
+      left: box.right + 3,
+      fontFamily: look.fontFamily,
+      fontSize: look.fontSize,
+      fontWeight: look.fontWeight,
+      color: look.color,
+    });
   }
 
   const customerLine = () =>
@@ -163,12 +172,13 @@ export function NewInvoice({ manual }: { manual: boolean }) {
               onClick={() => setSigning(true)}
               aria-label={customer ? 'Change customer signature' : 'Upload customer signature'}
               title={customer ? 'Change customer signature' : 'Upload customer signature'}
-              // The circle is small; the see-through ring around it makes it easy to tap.
-              className='absolute flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold leading-none text-white before:absolute before:-inset-2'
+              // It looks small, so a see-through area around it makes it easy to tap.
+              className='absolute flex -translate-y-1/2 items-center gap-[0.2em] whitespace-nowrap leading-none before:absolute before:-inset-3'
             >
-              <svg aria-hidden='true' viewBox='0 0 24 24' className='h-3 w-3' fill='none' stroke='currentColor' strokeWidth='3' strokeLinecap='round' strokeLinejoin='round'>
+              <svg aria-hidden='true' viewBox='0 0 24 24' width='1em' height='1em' fill='none' stroke='currentColor' strokeWidth='3' strokeLinecap='round' strokeLinejoin='round'>
                 <path d='M12 16V4M6 10l6-6 6 6M4 20h16' />
               </svg>
+              {customer ? 'Change' : 'Upload'}
             </button>
           )}
           </div>
