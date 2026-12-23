@@ -48,6 +48,17 @@ export function NewInvoice({ manual }: { manual: boolean }) {
 
   const wrap = () => frame.current?.contentDocument?.querySelector('.wrap') ?? null;
 
+  // Once anyone has signed, the details are locked so nothing can be added under their signature.
+  const locked = Object.values(signatures).some(Boolean);
+  useEffect(() => {
+    wrap()?.toggleAttribute('inert', locked);
+  }, [locked]);
+
+  function unlock() {
+    if (!window.confirm('Editing removes all signatures. People will need to sign again. Continue?')) return;
+    for (const s of slots) if (signatures[s.key]) sign(s, null);
+  }
+
   function resize() {
     const doc = frame.current?.contentDocument;
     if (!doc || !frame.current) return;
@@ -196,7 +207,13 @@ export function NewInvoice({ manual }: { manual: boolean }) {
       <div className={ui.card}>
         <h1 className='text-xl font-semibold'>Create New Invoice</h1>
         {sheet && manual && <p className='mt-2 text-sm text-slate-600'>Tap any line or box on the invoice and type.</p>}
-        {sheet && !manual && (
+        {locked && (
+          <div className={`${ui.notice} mt-3`}>
+            Signed, so the details are locked.
+            <button type='button' className={`${ui.secondary} mt-2 w-full`} disabled={busy} onClick={unlock}>Edit (removes signatures)</button>
+          </div>
+        )}
+        {sheet && !manual && !locked && (
           <label className={`${ui.primary} mt-4 block text-center ${busy ? 'opacity-60' : 'cursor-pointer'}`}>
             {busy ? 'Working...' : 'Upload details'}
             <input type='file' accept='image/jpeg,image/png,application/pdf' className='hidden' disabled={busy} onChange={(e) => void choose(e)} />

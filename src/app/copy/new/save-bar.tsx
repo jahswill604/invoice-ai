@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ui } from '@/components/ui';
+import { signSlots } from '@/lib/exact/sign-lines';
+import { summaryRows } from '@/lib/exact/summary';
 import { parseTotal, writeTotal } from '@/lib/exact/total';
 
 // The server refuses anything larger.
@@ -12,7 +14,9 @@ export function SaveBar() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [signatures, setSignatures] = useState<Record<string, { src: string; saved: boolean } | null>>({});
+  const [check, setCheck] = useState<[string, string][] | null>(null);
   const last = useRef({ sheet: '', key: '' });
+  const locked = Object.values(signatures).some(Boolean);
 
   useEffect(() => {
     const fill = (event: Event) => setTotal((event as CustomEvent<string>).detail);
@@ -33,16 +37,27 @@ export function SaveBar() {
 
   const tooBig = (parseTotal(total) ?? 0) > 1e11;
 
-  async function finish() {
+  // No amount, or zero, is allowed: the invoice is saved without one.
+  const amount = parseTotal(total) || null;
+  const formFields = (root: Element) => [...root.querySelectorAll('[contenteditable]:not([data-keep])')];
+
+  // First step: show what will be saved.
+  function finish() {
     if (tooBig) return setMessage(TOO_BIG);
     const root = sheetRoot();
-    const fields = [...(root?.querySelectorAll('[contenteditable]:not([data-keep])') ?? [])];
-    if (!root || !fields.some((el) => el.textContent?.trim())) return setMessage('Fill in the invoice first.');
-    const amount = parseTotal(total);
-    if (amount === null) return setMessage('Type the total, so the QR page shows the right amount.');
+    if (!root || !formFields(root).some((el) => el.textContent?.trim())) return setMessage('Fill in the invoice first.');
+    setMessage('');
+    setCheck(summaryRows(root, amount, signSlots(root.innerHTML), signatures));
+  }
+
+  async function save() {
+    setCheck(null);
+    const root = sheetRoot();
+    if (!root) return;
+    const fields = formFields(root);
     const name = fields.find((el) => !el.closest('tbody') && /name/i.test(el.getAttribute('aria-label') ?? ''));
     // Last step before saving, so the words always match the total saved.
-    writeTotal(fields.filter((el) => !el.closest('tbody')), amount);
+    if (amount !== null) writeTotal(fields.filter((el) => !el.closest('tbody')), amount);
     const sheet = root.innerHTML;
     // A saved signature is loaded by the server; a new one is sent for this invoice only.
     const signed = Object.entries(signatures).flatMap(([key, v]) => (v ? [{ key, saved: v.saved, data: v.saved ? null : v.src.split(',')[1] }] : []));
@@ -69,18 +84,42 @@ export function SaveBar() {
     <div className='mx-auto max-w-4xl px-4 pb-8'>
       <div className={ui.card}>
         <label className='block text-sm font-medium'>
-          Total on this invoice (₦). Check it before saving.
-          <input inputMode='decimal' value={total} onChange={(e) => {
+          Total on this invoice (₦). Leave empty if there is no amount.
+          <input inputMode='decimal' readOnly={locked} value={total} onChange={(e) => {
             setTotal(e.target.value);
             window.dispatchEvent(new CustomEvent('invoice-total-typed', { detail: parseTotal(e.target.value) }));
           }} className='mt-1 w-full rounded-lg border border-slate-300 p-3 text-base' />
         </label>
         {tooBig && <p className={`${ui.notice} mt-3`} role='alert'>{TOO_BIG}</p>}
-        <button type='button' className={`${ui.primary} mt-3 w-full`} disabled={busy} onClick={() => void finish()}>
+        <button type='button' className={`${ui.primary} mt-3 w-full`} disabled={busy} onClick={finish}>
           Finish and Save Invoice
         </button>
         {message && <p className={`${ui.notice} mt-3`} role='status'>{message}</p>}
       </div>
+      {check && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4'>
+          <div role='dialog' aria-modal='true' aria-label='Check before saving' className={`${ui.card} flex max-h-full w-full max-w-md flex-col`}>
+            <h2 className='text-lg font-semibold'>{amount === null ? 'No amount on this document' : 'Check before saving'}</h2>
+            <p className='text-sm text-slate-600'>Once saved, it cannot be edited.</p>
+            <div className='mt-3 min-h-0 overflow-y-auto'>
+              <table className='w-full text-left text-sm'>
+                <tbody>
+                  {check.map(([label, value], i) => (
+                    <tr key={i} className='border-t border-slate-200 align-top'>
+                      <th scope='row' className='py-1.5 pr-3 font-medium text-slate-500'>{label}</th>
+                      <td className='break-words py-1.5'>{value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <button type='button' className={`${ui.primary} mt-3 w-full`} onClick={() => void save()}>
+              {amount === null ? 'Save without amount' : 'Confirm and save'}
+            </button>
+            <button type='button' className={`${ui.secondary} mt-2 w-full`} onClick={() => setCheck(null)}>Go back</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
