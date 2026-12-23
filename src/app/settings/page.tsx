@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getAppState } from '@/lib/app-state';
 import { SettingsForm } from './form';
+import { SignatureCard } from './signature-card';
 
 export default async function SettingsPage() {
   const { supabase, user, business } = await getAppState();
@@ -28,6 +29,7 @@ export default async function SettingsPage() {
           showCustomerOnVerify: data.show_customer_on_verify === true,
         }}
       />
+      <SignatureCard />
     </main>
   );
 }
