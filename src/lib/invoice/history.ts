@@ -8,6 +8,8 @@ export function invoiceCustomerName(details: unknown): string {
 
 // Money for the history list, for example "NGN 12,500.00". Falls back safely on bad data.
 export function formatInvoiceMoney(value: number | string, currency: string): string {
+  // A naira invoice saved without an amount is stored as 0.
+  if (Number(value) === 0 && currency.toUpperCase() === 'NGN') return 'No amount';
   const n = parseNumber(value);
   if (n === null) return '';
   const code = /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : 'NGN';

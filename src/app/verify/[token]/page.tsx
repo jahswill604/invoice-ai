@@ -51,7 +51,7 @@ export default async function VerifyPage({ params }: { params: Promise<{ token: 
           {row.customer_name && (
             <div><dt className='text-slate-500'>Customer</dt><dd className='font-medium'>{row.customer_name}</dd></div>
           )}
-          <div><dt className='text-slate-500'>Total</dt><dd className='font-medium'>{row.currency} {formatMoney(Number(row.grand_total))}</dd></div>
+          <div><dt className='text-slate-500'>Total</dt><dd className='font-medium'>{Number(row.grand_total) === 0 ? 'Not shown' : `${row.currency} ${formatMoney(Number(row.grand_total))}`}</dd></div>
         </dl>
       </>
     );

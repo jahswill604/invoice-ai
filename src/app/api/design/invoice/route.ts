@@ -7,7 +7,8 @@ export async function POST(request: Request) {
   const { supabase, user, business } = await getAppState();
   const body = (await request.json().catch(() => null)) as { sheet?: unknown; key?: unknown; customer?: unknown; total?: unknown; signatures?: unknown } | null;
   const sheet = typeof body?.sheet === 'string' && body.sheet.length <= 300_000 ? cleanSheet(body.sheet) : null;
-  const total = Number(body?.total);
+  // No amount is stored as 0.
+  const total = body?.total === null ? 0 : Number(body?.total);
   const key = String(body?.key ?? '');
   if (!business || !sheet || !/^[0-9a-f-]{36}$/i.test(key) || !Number.isFinite(total) || total < 0 || total > 1e11) {
     return Response.json({ ok: false, message: 'Check the total and try again.' }, { status: 400 });
