@@ -34,7 +34,7 @@ export default async function SavedPage({ params }: { params: Promise<{ id: stri
       <Link href='/invoices' className='text-sm font-medium text-blue-600'>&larr; All invoices</Link>
       <h1 className='text-xl font-semibold'>Invoice {data.invoice_number}{isVoid ? ' (Void)' : ''}</h1>
       <SavedSheet html={html} />
-      <Link href='/copy/new' className={`${ui.secondary} block text-center`}>Create another invoice</Link>
+      <Link href='/create' className={`${ui.secondary} block text-center`}>Create another invoice</Link>
       {!isVoid && <VoidButton id={id} />}
     </main>
   );
