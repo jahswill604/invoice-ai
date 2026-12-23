@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ui } from '@/components/ui';
 import type { Filled } from '@/lib/exact/fill';
 import { buildDocument, cleanSheet } from '@/lib/exact/sheet';
-import { signSlots, type Slot } from '@/lib/exact/sign-lines';
+import { buttonSpot, signSlots, type Slot } from '@/lib/exact/sign-lines';
 import { isTotalField, readTotal, sumItems, writeTotal } from '@/lib/exact/total';
 import { shrinkImage } from '@/lib/shrink-image';
 import { SignatureSheet } from './customer-signature';
@@ -62,29 +62,13 @@ export function NewInvoice({ manual }: { manual: boolean }) {
       /^\d+$/.test(key) ? Number(key) : -1
     ];
 
-  // The buttons sit over the invoice beside the words under each line, in the same lettering. They never print.
+  // The buttons sit over the invoice beside the words of each line, in the same lettering. They never print.
   function placeButton() {
     const next: Record<string, React.CSSProperties> = {};
     for (const { key } of slots) {
       const line = signLine(key);
       if (!line) continue;
-      // Measure the words themselves, as their box is usually much wider than the text.
-      const label = line.nextElementSibling ?? line;
-      const words = line.ownerDocument.createRange();
-      words.selectNodeContents(label);
-      const box = words.getBoundingClientRect();
-      const look = line.ownerDocument.defaultView!.getComputedStyle(label);
-      // Each sits on the inner side of its words, where there is room.
-      const onLeft = box.left + box.width / 2 < line.ownerDocument.documentElement.clientWidth / 2;
-      next[key] = {
-        top: box.top + box.height / 2,
-        left: onLeft ? box.right + 3 : box.left - 3,
-        transform: onLeft ? 'translateY(-50%)' : 'translate(-100%, -50%)',
-        fontFamily: look.fontFamily,
-        fontSize: look.fontSize,
-        fontWeight: look.fontWeight,
-        color: look.color,
-      };
+      next[key] = buttonSpot(line);
     }
     setSpots(next);
   }
