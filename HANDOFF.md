@@ -47,7 +47,7 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - fix/signature-shadow is merged (PR #25) if main shows it. Not tested signed in or on a phone.
 
 ## Branch fix/small-signature-button
-- Customer signature button is now a small + beside "Customer's Sign". feat/customer-signature is merged (PR #26).
+- Customer signature button is now a small upload icon beside "Customer's Sign". feat/customer-signature is merged (PR #26).
 
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
