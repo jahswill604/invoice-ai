@@ -8,7 +8,7 @@ import { removeBackground } from '@/lib/exact/signature';
 // Cleaned on the phone, so the original photo is never uploaded.
 async function clean(file: File): Promise<string> {
   const image = await createImageBitmap(file);
-  const scale = Math.min(1, 1000 / Math.max(image.width, image.height));
+  const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(image.width * scale);
   canvas.height = Math.round(image.height * scale);

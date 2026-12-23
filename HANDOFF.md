@@ -37,6 +37,10 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - /copy/new: "Add my signature" switch, off by default. It goes on the shop's signature line, never the customer's, and is stored inside the saved invoice.
 - Not tested signed in or on a phone.
 
+## Branch fix/signature-shadow
+- Shadows in the photo were kept as ink, making the signature tiny. Background removal rewritten; tested on the owner's photo in desktop Chromium. The owner must upload the signature again.
+- feat/signature is merged (PR #24).
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.
