@@ -6,6 +6,7 @@ import { ui } from '@/components/ui';
 import type { Filled } from '@/lib/exact/fill';
 import { isCustomerSignLabel, isOwnerSignLabel, type SignatureKind } from '@/lib/exact/signature';
 import { buildDocument, cleanSheet } from '@/lib/exact/sheet';
+import { isTotalField, readTotal, writeTotal } from '@/lib/exact/total';
 import { shrinkImage } from '@/lib/shrink-image';
 import { SignatureSheet } from './customer-signature';
 
@@ -106,6 +107,31 @@ export function NewInvoice({ manual }: { manual: boolean }) {
   const fieldsOf = (root: Element) =>
     [...root.querySelectorAll('[contenteditable]:not([data-keep])')].filter((el) => !el.closest('tbody'));
 
+  // A total typed in the box below the invoice is put on the invoice, in numbers and words.
+  useEffect(() => {
+    const typed = (event: Event) => {
+      const root = wrap();
+      if (!root) return;
+      writeTotal(fieldsOf(root), (event as CustomEvent<number | null>).detail);
+      resize();
+    };
+    window.addEventListener('invoice-total-typed', typed);
+    return () => window.removeEventListener('invoice-total-typed', typed);
+  });
+
+  // A total typed on the invoice itself updates the words and the box below.
+  function typedOnSheet(event: Event) {
+    const root = wrap();
+    const target = event.target as Element;
+    if (root && isTotalField(target)) {
+      const fields = fieldsOf(root);
+      const amount = readTotal(fields);
+      writeTotal(fields, amount, target);
+      window.dispatchEvent(new CustomEvent('invoice-total', { detail: amount === null ? '' : String(amount) }));
+    }
+    resize();
+  }
+
   async function choose(event: React.ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files?.[0];
     event.target.value = '';
@@ -149,14 +175,11 @@ export function NewInvoice({ manual }: { manual: boolean }) {
       const sum = filled.amounts.reduce((a, b) => a + b, 0);
       const total = filled.amounts.length ? sum : filled.total;
       const differs = filled.total !== null && filled.amounts.length > 0 && Math.abs(sum - filled.total) > 0.01;
+      if (total !== null) writeTotal(fields, total);
       let advice = '';
       if (differs) {
-        const box = fields.find((el) => {
-          const label = el.getAttribute('aria-label') ?? '';
-          return /total/i.test(label) && !/word|kobo|sub/i.test(label);
-        });
-        if (box) box.textContent = sum.toLocaleString();
-        advice = `The items add up to ${sum.toLocaleString()} but the paper says ${filled.total!.toLocaleString()}. I used ${sum.toLocaleString()}${box ? '' : '; please correct the total on the invoice'}. Check the item amounts, and the amount in words.`;
+        const box = fields.some(isTotalField);
+        advice = `The items add up to ${sum.toLocaleString()} but the paper says ${filled.total!.toLocaleString()}. I used ${sum.toLocaleString()}${box ? '' : '; please correct the total on the invoice'}. Check the item amounts.`;
       }
       window.dispatchEvent(new CustomEvent('invoice-total', { detail: total === null ? '' : String(total) }));
       const warnings = [
@@ -197,7 +220,7 @@ export function NewInvoice({ manual }: { manual: boolean }) {
             srcDoc={buildDocument(sheet)}
             onLoad={() => {
               resize();
-              frame.current?.contentDocument?.addEventListener('input', resize);
+              frame.current?.contentDocument?.addEventListener('input', typedOnSheet);
               frame.current?.contentWindow?.addEventListener('resize', resize);
             }}
             className='w-full rounded-xl border-0'

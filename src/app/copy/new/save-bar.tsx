@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ui } from '@/components/ui';
+import { parseTotal, writeTotal } from '@/lib/exact/total';
 
 export function SaveBar() {
   const [total, setTotal] = useState('');
@@ -31,9 +32,11 @@ export function SaveBar() {
     const root = sheetRoot();
     const fields = [...(root?.querySelectorAll('[contenteditable]:not([data-keep])') ?? [])];
     if (!root || !fields.some((el) => el.textContent?.trim())) return setMessage('Fill in the invoice first.');
-    const amount = total.replace(/[^0-9.]/g, '');
-    if (!amount) return setMessage('Type the total, so the QR page shows the right amount.');
+    const amount = parseTotal(total);
+    if (amount === null) return setMessage('Type the total, so the QR page shows the right amount.');
     const name = fields.find((el) => !el.closest('tbody') && /name/i.test(el.getAttribute('aria-label') ?? ''));
+    // Last step before saving, so the words always match the total saved.
+    writeTotal(fields.filter((el) => !el.closest('tbody')), amount);
     const sheet = root.innerHTML;
     const { shop, customer } = signatures;
     const version = `${shop?.src ?? ''}${customer?.src ?? ''}${sheet}`;
@@ -44,7 +47,7 @@ export function SaveBar() {
       const res = await fetch('/api/design/invoice', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sheet, key: last.current.key, customer: name?.textContent ?? '', total: Number(amount),
+        body: JSON.stringify({ sheet, key: last.current.key, customer: name?.textContent ?? '', total: amount,
           // A saved signature is loaded by the server; a new one is sent for this invoice only.
           sign: shop?.saved === true,
           managerSignature: shop && !shop.saved ? shop.src.split(',')[1] : null,
@@ -65,7 +68,10 @@ export function SaveBar() {
       <div className={ui.card}>
         <label className='block text-sm font-medium'>
           Total on this invoice (₦). Check it before saving.
-          <input inputMode='decimal' value={total} onChange={(e) => setTotal(e.target.value)} className='mt-1 w-full rounded-lg border border-slate-300 p-3 text-base' />
+          <input inputMode='decimal' value={total} onChange={(e) => {
+            setTotal(e.target.value);
+            window.dispatchEvent(new CustomEvent('invoice-total-typed', { detail: parseTotal(e.target.value) }));
+          }} className='mt-1 w-full rounded-lg border border-slate-300 p-3 text-base' />
         </label>
         <button type='button' className={`${ui.primary} mt-3 w-full`} disabled={busy} onClick={() => void finish()}>
           Finish and Save Invoice
