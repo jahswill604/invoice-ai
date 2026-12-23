@@ -89,7 +89,7 @@ export default async function InvoiceHistoryPage({
             {q || status !== 'all' ? 'Try a different search or filter.' : 'Your saved invoices will appear here.'}
           </p>
           {!q && status === 'all' && (
-            <Link href='/invoices/new' className={`${ui.primary} mt-4 inline-block`}>Create New Invoice</Link>
+            <Link href='/create' className={`${ui.primary} mt-4 inline-block`}>Create New Invoice</Link>
           )}
         </section>
       ) : (
