@@ -17,6 +17,11 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 ## Branch revert/pr18-pr19
 - Owner asked to undo the last two features: PR #19 (/create choice) and PR #18 (one-page PDF). Code is back to how it was after PR #17.
 
+## Branch feat/create-choice
+- Owner asked for the choice screen again (same as PR #19): Create New Invoice opens /create with Upload details or Type manually, both on /copy/new. The one-page PDF change stays undone.
+- Copy quality: on 22 Dec 7:21-7:25 pm Gemini limits made the app fall back to flash-lite, which gives poor copies. Suggested removing the Lite models; owner has not answered.
+- "Upload Existing Invoice" still opens the old /invoices/new page.
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.

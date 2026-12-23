@@ -7,7 +7,7 @@ import type { Filled } from '@/lib/exact/fill';
 import { buildDocument, cleanSheet } from '@/lib/exact/sheet';
 import { shrinkImage } from '@/lib/shrink-image';
 
-export function NewInvoice() {
+export function NewInvoice({ manual }: { manual: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [sheet, setSheet] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -19,7 +19,7 @@ export function NewInvoice() {
       .then((data: { sheet?: string | null }) => {
         const clean = data.sheet ? cleanSheet(data.sheet) : null;
         setSheet(clean);
-        setMessage(clean ? '' : 'Save your shop\'s invoice first, then come back here.');
+        setMessage(clean ? '' : 'Save your shop\'s invoice first (Dashboard, Upload or Edit Invoice Design).');
       })
       .catch(() => setMessage('We could not load your invoice. Please reload.'));
   }, []);
@@ -97,7 +97,8 @@ export function NewInvoice() {
       <Link href='/copy' className='text-sm font-medium text-blue-600'>&larr; My invoice</Link>
       <div className={ui.card}>
         <h1 className='text-xl font-semibold'>Create New Invoice</h1>
-        {sheet && (
+        {sheet && manual && <p className='mt-2 text-sm text-slate-600'>Tap any line or box on the invoice and type.</p>}
+        {sheet && !manual && (
           <label className={`${ui.primary} mt-4 block text-center ${busy ? 'opacity-60' : 'cursor-pointer'}`}>
             {busy ? 'Working...' : 'Upload details'}
             <input type='file' accept='image/jpeg,image/png,application/pdf' className='hidden' disabled={busy} onChange={(e) => void choose(e)} />
