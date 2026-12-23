@@ -6,7 +6,7 @@ import { ui } from '@/components/ui';
 import type { Filled } from '@/lib/exact/fill';
 import { isCustomerSignLabel, isOwnerSignLabel, type SignatureKind } from '@/lib/exact/signature';
 import { buildDocument, cleanSheet } from '@/lib/exact/sheet';
-import { isTotalField, readTotal, writeTotal } from '@/lib/exact/total';
+import { isTotalField, readTotal, sumItems, writeTotal } from '@/lib/exact/total';
 import { shrinkImage } from '@/lib/shrink-image';
 import { SignatureSheet } from './customer-signature';
 
@@ -119,13 +119,14 @@ export function NewInvoice({ manual }: { manual: boolean }) {
     return () => window.removeEventListener('invoice-total-typed', typed);
   });
 
-  // A total typed on the invoice itself updates the words and the box below.
+  // An item amount or a total typed on the invoice updates the total, the words and the box below.
   function typedOnSheet(event: Event) {
     const root = wrap();
     const target = event.target as Element;
-    if (root && isTotalField(target)) {
+    const added = sumItems(target);
+    if (root && (added !== undefined || isTotalField(target))) {
       const fields = fieldsOf(root);
-      const amount = readTotal(fields);
+      const amount = added !== undefined ? added : readTotal(fields);
       writeTotal(fields, amount, target);
       window.dispatchEvent(new CustomEvent('invoice-total', { detail: amount === null ? '' : String(amount) }));
     }
