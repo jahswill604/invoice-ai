@@ -76,20 +76,11 @@ export function NewInvoice({ manual }: { manual: boolean }) {
           : '',
         filled.unsure.length ? `Please check: ${filled.unsure.join(', ')}.` : '',
       ].join(' ');
-      setMessage(`Filled. Check every detail before printing. ${warnings}`);
+      setMessage(`Filled. Check every detail, then tap Finish and Save Invoice to print. ${warnings}`);
     } catch (error) {
       setMessage(error instanceof Error && error.message ? error.message : 'Something went wrong. Please try again.');
     }
     setBusy(false);
-  }
-
-  function print() {
-    const html = wrap()?.innerHTML;
-    const view = html ? window.open('', '_blank') : null;
-    if (!html || !view) return;
-    view.document.write(buildDocument(html));
-    view.document.close();
-    void view.document.fonts.ready.then(() => view.print());
   }
 
   return (
@@ -108,7 +99,6 @@ export function NewInvoice({ manual }: { manual: boolean }) {
       </div>
       {sheet && (
         <>
-          <button type='button' className={ui.primary} disabled={busy} onClick={print}>Print / Save PDF</button>
           <iframe
             ref={frame}
             title='New invoice'
