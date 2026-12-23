@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ui } from '@/components/ui';
+import { printInvoice } from '@/lib/exact/print';
 import { buildDocument, cleanSheet } from '@/lib/exact/sheet';
 import { shrinkImage } from '@/lib/shrink-image';
 
@@ -133,15 +134,7 @@ export function ExactCopy({ storageKey }: { storageKey: string }) {
 
   function print() {
     const html = wrap()?.innerHTML;
-    if (!html) return;
-    const view = window.open('', '_blank');
-    if (!view) {
-      frame.current?.contentWindow?.print();
-      return;
-    }
-    view.document.write(buildDocument(html));
-    view.document.close();
-    void view.document.fonts.ready.then(() => view.print());
+    if (html) printInvoice(buildDocument(html), frame.current);
   }
 
   return (

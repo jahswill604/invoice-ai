@@ -22,6 +22,11 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - Copy quality: on 22 Dec 7:21-7:25 pm Gemini limits made the app fall back to flash-lite, which gives poor copies. Suggested removing the Lite models; owner has not answered.
 - "Upload Existing Invoice" still opens the old /invoices/new page.
 
+## Branch feat/print-after-save
+- /copy/new has no Print button now: print only after Finish and Save, so every printout has its QR.
+- Print shrinks invoice plus QR to one page (src/lib/exact/print.ts, restored). Tested with desktop Chromium only, not iPhone.
+- feat/create-choice is merged (PR #21).
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.
