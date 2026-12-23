@@ -38,11 +38,15 @@ export function NewInvoice({ manual }: { manual: boolean }) {
     placeButton();
   }
 
-  // The button sits over the invoice beside the customer's line. It is not part of the invoice, so it never prints.
+  // The button sits over the invoice beside the words under the customer's line. It never prints.
   function placeButton() {
     const line = customerLine();
-    const box = line?.getBoundingClientRect();
-    setSpot(box ? { top: box.top, left: box.left + box.width / 2 } : null);
+    if (!line) return setSpot(null);
+    // Measure the words themselves, as their box is usually much wider than the text.
+    const words = line.ownerDocument.createRange();
+    words.selectNodeContents(line.nextElementSibling ?? line);
+    const box = words.getBoundingClientRect();
+    setSpot({ top: box.top + box.height / 2, left: box.right + 4 });
   }
 
   const customerLine = () =>
@@ -157,9 +161,11 @@ export function NewInvoice({ manual }: { manual: boolean }) {
               type='button'
               style={spot}
               onClick={() => setSigning(true)}
-              className='absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white shadow'
+              aria-label={customer ? 'Change customer signature' : 'Add customer signature'}
+              // The circle is small; the see-through ring around it makes it easy to tap.
+              className='absolute flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold leading-none text-white before:absolute before:-inset-2'
             >
-              {customer ? 'Change' : '+ Customer signature'}
+              {customer ? '✎' : '+'}
             </button>
           )}
           </div>
