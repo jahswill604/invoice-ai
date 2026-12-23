@@ -17,15 +17,16 @@ const lineName = (label: string) => label.replace(/(\bname\s*(and|&)\s*)?\bsign(
 const lines = (sheet: string) =>
   [...sheet.matchAll(/<[a-z0-9]+\b[^>]*\saria-label="([^"]*)"[^>]*>/gi)].filter((m) => isSignLine(m[1]));
 
-// The places that can be signed. A number is a line on the form; 'shop' and 'customer' are added when it has none.
+// The places that can be signed. A number is a line on the form; 'shop' and 'customer' are used only when it has no signature line.
 export function signSlots(sheet: string): Slot[] {
-  const slots: Slot[] = lines(sheet).flatMap((m, i) => {
+  const found = lines(sheet);
+  if (!found.length) {
+    return [{ key: 'customer', name: 'Customer signature', kind: 'customer' }, { key: 'shop', name: "Manager's signature", kind: 'own' }];
+  }
+  return found.flatMap((m, i): Slot[] => {
     const kind = lineKind(m[1]);
     return kind === 'official' ? [] : [{ key: String(i), name: `${lineName(m[1].replace(/&#39;|&apos;/g, "'"))} signature`, kind }];
   });
-  if (!slots.some((s) => s.kind === 'customer')) slots.unshift({ key: 'customer', name: 'Customer signature', kind: 'customer' });
-  if (!slots.some((s) => s.kind === 'own')) slots.push({ key: 'shop', name: "Manager's signature", kind: 'own' });
-  return slots;
 }
 
 const MARKER = /<div data-line-signature="(\d+|shop|customer):([A-Za-z0-9+/]+)"><\/div>/g;
@@ -54,4 +55,28 @@ export function placeLines(sheet: string): string {
   // From the end backwards, so earlier positions stay correct.
   for (const { at, html } of inserts.sort((a, b) => b.at - a.at)) page = page.slice(0, at) + html + page.slice(at);
   return page;
+}
+
+// Where the small Upload button goes: beside the line's words, whether they are before or under the line.
+export function buttonSpot(line: Element) {
+  const printed = (el: Element | null) => (el && !el.hasAttribute('contenteditable') && el.textContent?.trim() ? el : null);
+  const after = printed(line.nextElementSibling);
+  const before = printed(line.previousElementSibling);
+  const label = [after, before].find((el) => el && /sign/i.test(el.textContent ?? '')) ?? after ?? before;
+  // Measure the words themselves, as their box is usually much wider than the text.
+  const range = line.ownerDocument.createRange();
+  range.selectNodeContents(label ?? line);
+  const box = label ? range.getBoundingClientRect() : line.getBoundingClientRect();
+  const look = line.ownerDocument.defaultView!.getComputedStyle(label ?? line);
+  // Words in front of the line get the button after them. Words under it get it on their inner side.
+  const toRight = !label || label === before || box.left + box.width / 2 < line.ownerDocument.documentElement.clientWidth / 2;
+  return {
+    top: box.top + box.height / 2,
+    left: !label ? box.left + 3 : toRight ? box.right + 3 : box.left - 3,
+    transform: toRight ? 'translateY(-50%)' : 'translate(-100%, -50%)',
+    fontFamily: look.fontFamily,
+    fontSize: look.fontSize,
+    fontWeight: look.fontWeight,
+    color: look.color,
+  };
 }

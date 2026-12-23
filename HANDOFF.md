@@ -81,6 +81,11 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - Invoices saved earlier keep their old placement (on the cargo form this may be the security line: void and redo).
 - fix/words-lines is merged (PR #35). Not tested signed in or on iPhone.
 
+## Branch fix/sign-button-place
+- The Upload button sat in the top corner when the words come before the line ("SIGNATURE: ____"). It now sits beside the words, before or under the line (buttonSpot in sign-lines.ts). Owner wants every signature upload to look and sit like this.
+- Forms with a signature line get no extra buttons under the invoice; only forms with none do.
+- feat/sign-lines is merged (PR #36). Tested in desktop Chromium only.
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.

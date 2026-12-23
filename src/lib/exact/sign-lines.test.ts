@@ -7,8 +7,13 @@ const cargo = `<style>p{color:red}</style><main>${line('Airline Security Name an
 
 describe('signature lines', () => {
   it('offers own and customer lines, never an official one', () => {
-    expect(signSlots(cargo).map((s) => [s.key, s.name])).toEqual([['customer', 'Customer signature'], ['1', 'Cargo Officer signature']]);
+    expect(signSlots(cargo).map((s) => [s.key, s.name])).toEqual([['1', 'Cargo Officer signature']]);
     expect(signSlots(line("Customer's signature") + line('Manager signature')).map((s) => s.name)).toEqual(['Customer signature', 'Manager signature']);
+  });
+
+  it('adds buttons of its own only when the form has no signature line', () => {
+    expect(signSlots('<main></main>').map((s) => s.key)).toEqual(['customer', 'shop']);
+    expect(signSlots(line('Signature')).map((s) => s.key)).toEqual(['0']);
   });
 
   it('keeps each signature on the chosen line after cleaning', () => {
