@@ -40,6 +40,7 @@ export function NewInvoice({ manual }: { manual: boolean }) {
     const root = wrap();
     if (!picked || !root || !sheet) return;
     root.innerHTML = sheet; // start each upload from the blank form
+    window.dispatchEvent(new CustomEvent('invoice-total', { detail: '' }));
     const fields = fieldsOf(root);
     const columns = root.querySelector('tbody tr')?.children.length ?? 0;
     const headings = [...root.querySelectorAll('thead tr')]
@@ -76,6 +77,9 @@ export function NewInvoice({ manual }: { manual: boolean }) {
           : '',
         filled.unsure.length ? `Please check: ${filled.unsure.join(', ')}.` : '',
       ].join(' ');
+      // The total on the paper wins; otherwise add up the items. The owner confirms it before saving.
+      const total = filled.total ?? (filled.amounts.length ? sum : null);
+      window.dispatchEvent(new CustomEvent('invoice-total', { detail: total === null ? '' : String(total) }));
       setMessage(`Filled. Check every detail, then tap Finish and Save Invoice to print. ${warnings}`);
     } catch (error) {
       setMessage(error instanceof Error && error.message ? error.message : 'Something went wrong. Please try again.');

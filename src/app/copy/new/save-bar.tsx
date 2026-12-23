@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ui } from '@/components/ui';
 
 export function SaveBar() {
@@ -8,6 +8,12 @@ export function SaveBar() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const last = useRef({ sheet: '', key: '' });
+
+  useEffect(() => {
+    const fill = (event: Event) => setTotal((event as CustomEvent<string>).detail);
+    window.addEventListener('invoice-total', fill);
+    return () => window.removeEventListener('invoice-total', fill);
+  }, []);
 
   async function finish() {
     const root = document.querySelector<HTMLIFrameElement>('iframe[title="New invoice"]')?.contentDocument?.querySelector('.wrap');
@@ -39,7 +45,7 @@ export function SaveBar() {
     <div className='mx-auto max-w-4xl px-4 pb-8'>
       <div className={ui.card}>
         <label className='block text-sm font-medium'>
-          Total on this invoice (₦)
+          Total on this invoice (₦). Check it before saving.
           <input inputMode='decimal' value={total} onChange={(e) => setTotal(e.target.value)} className='mt-1 w-full rounded-lg border border-slate-300 p-3 text-base' />
         </label>
         <button type='button' className={`${ui.primary} mt-3 w-full`} disabled={busy} onClick={() => void finish()}>

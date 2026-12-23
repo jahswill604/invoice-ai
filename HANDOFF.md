@@ -27,6 +27,11 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - Print shrinks invoice plus QR to one page (src/lib/exact/print.ts, restored). Tested with desktop Chromium only, not iPhone.
 - feat/create-choice is merged (PR #21).
 
+## Branch feat/qr-full-invoice
+- QR page (/verify/[token]) now shows the whole invoice with Print / Save PDF (owner asked). Migration 20261223000000_verify_invoice_sheet.sql NOT applied (auto mode blocked it; needs the owner's yes). Until then the QR page shows only the summary. The "show customer name" setting no longer hides anything for these invoices.
+- The total is filled from the upload; the owner checks it before saving.
+- feat/print-after-save is merged (PR #22). Not tested signed in, by QR scan or on iPhone.
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.
