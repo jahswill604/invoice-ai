@@ -21,6 +21,15 @@ export function readTotal(fields: Element[]): number | null {
   return kobo === null ? naira : Math.trunc(naira) + kobo / 100;
 }
 
+// Measures the words themselves, which is steadier across phone browsers than the line's scroll width.
+function tooLong(line: HTMLElement): boolean {
+  const range = line.ownerDocument?.createRange();
+  if (!range || line.clientWidth <= 0) return false;
+  range.selectNodeContents(line);
+  const style = line.ownerDocument.defaultView!.getComputedStyle(line);
+  return range.getBoundingClientRect().width > line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 0.5;
+}
+
 // Fills each words line as far as it has room; the last line takes the rest.
 function writeWords(lines: HTMLElement[], text: string) {
   const words = text ? text.split(' ') : [];
@@ -35,7 +44,7 @@ function writeWords(lines: HTMLElement[], text: string) {
     while (words.length) {
       const kept = line.textContent ?? '';
       line.textContent = kept ? `${kept} ${words[0]}` : words[0];
-      if (kept && line.clientWidth > 0 && line.scrollWidth > line.clientWidth) {
+      if (kept && tooLong(line)) {
         line.textContent = kept;
         break;
       }
@@ -55,7 +64,13 @@ export function writeTotal(fields: Element[], amount: number | null, typing?: El
       cents === null ? '' : kobo ? Math.floor(cents / 100).toLocaleString('en-US') : (cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0 });
   }
   if (kobo && kobo !== typing) kobo.textContent = cents === null ? '' : String(cents % 100).padStart(2, '0');
-  writeWords(fields.filter(isWords) as HTMLElement[], amount === null ? '' : amountInWords(amount, 'NGN'));
+  const lines = fields.filter(isWords) as HTMLElement[];
+  const koboLines = lines.filter((el) => /kobo/i.test(label(el)));
+  if (!koboLines.length) return writeWords(lines, amount === null ? '' : amountInWords(amount, 'NGN'));
+  // A form with its own kobo line already prints "Naira" and "Kobo", so only the blanks are filled.
+  const bare = (n: number) => amountInWords(n, 'NGN').replace(/ naira only$/, '');
+  writeWords(lines.filter((el) => !koboLines.includes(el)), cents === null ? '' : bare(Math.floor(cents / 100)));
+  writeWords(koboLines, cents === null || cents % 100 === 0 ? '' : bare(cents % 100));
 }
 
 // Finds the Amount column (and its kobo column) from the table headings, allowing for headings that span.

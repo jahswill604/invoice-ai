@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ui } from '@/components/ui';
 import { parseTotal, writeTotal } from '@/lib/exact/total';
 
+// The server refuses anything larger.
+const TOO_BIG = 'This total is too big. The most is ₦100 billion.';
+
 export function SaveBar() {
   const [total, setTotal] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,7 +31,10 @@ export function SaveBar() {
   const sheetRoot = () =>
     document.querySelector<HTMLIFrameElement>('iframe[title="New invoice"]')?.contentDocument?.querySelector('.wrap');
 
+  const tooBig = (parseTotal(total) ?? 0) > 1e11;
+
   async function finish() {
+    if (tooBig) return setMessage(TOO_BIG);
     const root = sheetRoot();
     const fields = [...(root?.querySelectorAll('[contenteditable]:not([data-keep])') ?? [])];
     if (!root || !fields.some((el) => el.textContent?.trim())) return setMessage('Fill in the invoice first.');
@@ -73,6 +79,7 @@ export function SaveBar() {
             window.dispatchEvent(new CustomEvent('invoice-total-typed', { detail: parseTotal(e.target.value) }));
           }} className='mt-1 w-full rounded-lg border border-slate-300 p-3 text-base' />
         </label>
+        {tooBig && <p className={`${ui.notice} mt-3`} role='alert'>{TOO_BIG}</p>}
         <button type='button' className={`${ui.primary} mt-3 w-full`} disabled={busy} onClick={() => void finish()}>
           Finish and Save Invoice
         </button>

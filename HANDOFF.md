@@ -70,6 +70,12 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - Not confirmed on iPhone yet. The design editor (/copy, exact-copy.tsx) has the same setting and is not changed.
 - fix/add-up-items is merged (PR #33).
 
+## Branch fix/words-lines
+- Words move to the second line by measuring the text (iPhone did not wrap them there; not confirmed on iPhone).
+- A form with its own kobo words line gets naira words and kobo words only, without "naira", "kobo" or "only".
+- Totals above NGN 100 billion (the server limit) now show a message straight away.
+- fix/iphone-typing is merged (PR #34).
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.

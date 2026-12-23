@@ -20,6 +20,15 @@ describe('total and amount in words', () => {
     expect(readTotal(fields)).toBe(1200.5);
   });
 
+  it('fills only the blanks when the form has its own kobo line', () => {
+    const fields = [field('Amount in words line 1'), field('Kobo in words', 'old')];
+    writeTotal(fields, 25500.75);
+    expect(fields[0].textContent).not.toMatch(/naira|kobo|only/i);
+    expect(fields[1].textContent).toBe('Seventy-five');
+    writeTotal(fields, 100);
+    expect([fields[0].textContent, fields[1].textContent]).toEqual(['One hundred', '']);
+  });
+
   it('reads amounts with currency marks', () => {
     expect(parseTotal('N.25,500=')).toBe(25500);
     expect(parseTotal('')).toBeNull();
