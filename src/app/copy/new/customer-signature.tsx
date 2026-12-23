@@ -5,9 +5,16 @@ import { useRef, useState } from 'react';
 import { ui } from '@/components/ui';
 import { cleanSignature } from '@/lib/exact/clean-signature';
 
-type Props = { current: string | null; onChange: (signature: string | null) => void; onClose: () => void };
+type Props = {
+  title: string;
+  note: string;
+  current: string | null;
+  onChange: (signature: string | null) => void;
+  onClose: () => void;
+  onUseSaved?: () => void;
+};
 
-export function CustomerSignature({ current, onChange, onClose }: Props) {
+export function SignatureSheet({ title, note, current, onChange, onClose, onUseSaved }: Props) {
   const pad = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const [drawn, setDrawn] = useState(false);
@@ -55,11 +62,12 @@ export function CustomerSignature({ current, onChange, onClose }: Props) {
   }
 
   return (
-    <div className='fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center' role='dialog' aria-label='Customer signature'>
+    <div className='fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center' role='dialog' aria-label={title}>
       <div className='max-h-full w-full max-w-md space-y-3 overflow-y-auto rounded-t-2xl bg-white p-4 sm:rounded-2xl'>
-        <h2 className='font-semibold'>Customer signature</h2>
-        <p className='text-xs text-slate-500'>Add it only with the customer&apos;s permission. Anyone who scans this invoice&apos;s QR code will see it.</p>
-        {current && <img src={current} alt='Current customer signature' className='mx-auto max-h-20' />}
+        <h2 className='font-semibold'>{title}</h2>
+        <p className='text-xs text-slate-500'>{note}</p>
+        {current && <img src={current} alt='Current signature' className='mx-auto max-h-20' />}
+        {onUseSaved && <button type='button' className={`${ui.primary} w-full`} onClick={() => { onUseSaved(); onClose(); }}>Use my saved signature</button>}
         <p className='text-sm font-medium'>Sign here with a finger</p>
         <canvas
           ref={pad}

@@ -1,59 +1,31 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ui } from '@/components/ui';
-import { isOwnerSignLabel } from '@/lib/exact/signature';
 
 export function SaveBar() {
   const [total, setTotal] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [signature, setSignature] = useState<string | null | undefined>(undefined);
-  const [sign, setSign] = useState(false);
-  const [customerSign, setCustomerSign] = useState<string | null>(null);
+  const [signatures, setSignatures] = useState<Record<string, { src: string; saved: boolean } | null>>({});
   const last = useRef({ sheet: '', key: '' });
 
   useEffect(() => {
-    // A new upload redraws the invoice, so the signature switch starts off again.
-    const fill = (event: Event) => {
-      setTotal((event as CustomEvent<string>).detail);
-      setSign(false);
+    const fill = (event: Event) => setTotal((event as CustomEvent<string>).detail);
+    const signed = (event: Event) => {
+      const { kind, value } = (event as CustomEvent<{ kind: string; value: { src: string; saved: boolean } | null }>).detail;
+      setSignatures((now) => ({ ...now, [kind]: value }));
     };
-    const customer = (event: Event) => setCustomerSign((event as CustomEvent<string | null>).detail);
     window.addEventListener('invoice-total', fill);
-    window.addEventListener('invoice-customer-signature', customer);
+    window.addEventListener('invoice-signature', signed);
     return () => {
       window.removeEventListener('invoice-total', fill);
-      window.removeEventListener('invoice-customer-signature', customer);
+      window.removeEventListener('invoice-signature', signed);
     };
-  }, []);
-
-  useEffect(() => {
-    fetch('/api/signature')
-      .then((res) => res.json())
-      .then((data: { signature?: string | null }) => setSignature(data.signature ?? null))
-      .catch(() => setSignature(undefined));
   }, []);
 
   const sheetRoot = () =>
     document.querySelector<HTMLIFrameElement>('iframe[title="New invoice"]')?.contentDocument?.querySelector('.wrap');
-
-  // Preview only. The server adds the real signature when saving.
-  function toggle(on: boolean) {
-    const root = sheetRoot();
-    if (!root || !signature) return;
-    root.querySelector('img[data-preview="shop"]')?.remove();
-    setSign(on);
-    if (!on) return;
-    const img = root.ownerDocument.createElement('img');
-    img.dataset.preview = 'shop';
-    img.alt = 'Authorised signature';
-    img.src = `data:image/png;base64,${signature}`;
-    img.style.cssText = 'display:block;width:100%;height:6cqw;object-fit:contain';
-    const line = [...root.querySelectorAll('[aria-label]')].find((el) => isOwnerSignLabel(el.getAttribute('aria-label') ?? ''));
-    (line ?? root.querySelector('main'))?.prepend(img);
-  }
 
   async function finish() {
     const root = sheetRoot();
@@ -63,7 +35,8 @@ export function SaveBar() {
     if (!amount) return setMessage('Type the total, so the QR page shows the right amount.');
     const name = fields.find((el) => !el.closest('tbody') && /name/i.test(el.getAttribute('aria-label') ?? ''));
     const sheet = root.innerHTML;
-    const version = `${sign}${customerSign ?? ''}${sheet}`;
+    const { shop, customer } = signatures;
+    const version = `${shop?.src ?? ''}${customer?.src ?? ''}${sheet}`;
     if (last.current.sheet !== version) last.current = { sheet: version, key: crypto.randomUUID() };
     setBusy(true);
     setMessage('Saving...');
@@ -71,7 +44,12 @@ export function SaveBar() {
       const res = await fetch('/api/design/invoice', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sheet, key: last.current.key, customer: name?.textContent ?? '', total: Number(amount), sign, customerSignature: customerSign?.split(',')[1] ?? null }),
+        body: JSON.stringify({ sheet, key: last.current.key, customer: name?.textContent ?? '', total: Number(amount),
+          // A saved signature is loaded by the server; a new one is sent for this invoice only.
+          sign: shop?.saved === true,
+          managerSignature: shop && !shop.saved ? shop.src.split(',')[1] : null,
+          customerSignature: customer?.src.split(',')[1] ?? null,
+        }),
       });
       const data = (await res.json()) as { ok: boolean; id?: string; message?: string };
       if (!data.ok) throw new Error(data.message);
@@ -89,15 +67,6 @@ export function SaveBar() {
           Total on this invoice (₦). Check it before saving.
           <input inputMode='decimal' value={total} onChange={(e) => setTotal(e.target.value)} className='mt-1 w-full rounded-lg border border-slate-300 p-3 text-base' />
         </label>
-        {signature && (
-          <label className='mt-3 flex items-center gap-3 text-sm font-medium'>
-            <input type='checkbox' className='h-5 w-5' checked={sign} onChange={(e) => toggle(e.target.checked)} />
-            Add my signature
-          </label>
-        )}
-        {signature === null && (
-          <Link href='/settings' className='mt-3 block text-sm font-medium text-blue-600'>Add your signature in Business Settings</Link>
-        )}
         <button type='button' className={`${ui.primary} mt-3 w-full`} disabled={busy} onClick={() => void finish()}>
           Finish and Save Invoice
         </button>
