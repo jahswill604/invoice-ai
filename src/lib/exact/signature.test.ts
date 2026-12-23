@@ -28,4 +28,13 @@ describe('signature', () => {
     expect(removeBackground(px, 100, 100)).toEqual({ x: 22, y: 40, width: 56, height: 20 });
     expect(px[3]).toBe(0);
   });
+
+  it('ignores a shadow edge and far away dots', () => {
+    const px = new Uint8ClampedArray(200 * 200 * 4).fill(200);
+    const paint = (x: number, y: number, v: number) => px.set([v, v, v, 255], (y * 200 + x) * 4);
+    for (let y = 0; y < 200; y++) for (let x = 0; x < 60; x++) paint(x, y, 120);
+    for (let x = 100; x < 160; x++) for (let y = 98; y < 102; y++) paint(x, y, 40);
+    for (let x = 180; x < 182; x++) for (let y = 10; y < 12; y++) paint(x, y, 40);
+    expect(removeBackground(px, 200, 200)).toEqual({ x: 92, y: 90, width: 76, height: 20 });
+  });
 });
