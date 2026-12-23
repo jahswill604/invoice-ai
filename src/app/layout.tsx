@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ClerkProvider } from "@clerk/nextjs";
+import { AppShell } from "@/components/app-shell";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,11 +15,13 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <ClerkProvider>{children}</ClerkProvider>
-        <footer className="flex justify-center gap-4 p-4 text-sm text-slate-500 print:hidden">
-          <Link href="/privacy">Privacy</Link>
-          <Link href="/terms">Terms</Link>
-        </footer>
+        <AppShell>
+          <ClerkProvider>{children}</ClerkProvider>
+          <footer className="flex justify-center gap-4 p-4 text-sm text-slate-500 print:hidden">
+            <Link href="/privacy">Privacy</Link>
+            <Link href="/terms">Terms</Link>
+          </footer>
+        </AppShell>
       </body>
     </html>
   );
