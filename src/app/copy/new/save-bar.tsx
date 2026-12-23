@@ -11,6 +11,7 @@ export function SaveBar() {
   const [message, setMessage] = useState('');
   const [signature, setSignature] = useState<string | null | undefined>(undefined);
   const [sign, setSign] = useState(false);
+  const [customerSign, setCustomerSign] = useState<string | null>(null);
   const last = useRef({ sheet: '', key: '' });
 
   useEffect(() => {
@@ -19,8 +20,13 @@ export function SaveBar() {
       setTotal((event as CustomEvent<string>).detail);
       setSign(false);
     };
+    const customer = (event: Event) => setCustomerSign((event as CustomEvent<string | null>).detail);
     window.addEventListener('invoice-total', fill);
-    return () => window.removeEventListener('invoice-total', fill);
+    window.addEventListener('invoice-customer-signature', customer);
+    return () => {
+      window.removeEventListener('invoice-total', fill);
+      window.removeEventListener('invoice-customer-signature', customer);
+    };
   }, []);
 
   useEffect(() => {
@@ -37,11 +43,11 @@ export function SaveBar() {
   function toggle(on: boolean) {
     const root = sheetRoot();
     if (!root || !signature) return;
-    root.querySelector('img[data-preview]')?.remove();
+    root.querySelector('img[data-preview="shop"]')?.remove();
     setSign(on);
     if (!on) return;
     const img = root.ownerDocument.createElement('img');
-    img.dataset.preview = '';
+    img.dataset.preview = 'shop';
     img.alt = 'Authorised signature';
     img.src = `data:image/png;base64,${signature}`;
     img.style.cssText = 'display:block;width:100%;height:6cqw;object-fit:contain';
@@ -57,7 +63,7 @@ export function SaveBar() {
     if (!amount) return setMessage('Type the total, so the QR page shows the right amount.');
     const name = fields.find((el) => !el.closest('tbody') && /name/i.test(el.getAttribute('aria-label') ?? ''));
     const sheet = root.innerHTML;
-    const version = `${sign}${sheet}`;
+    const version = `${sign}${customerSign ?? ''}${sheet}`;
     if (last.current.sheet !== version) last.current = { sheet: version, key: crypto.randomUUID() };
     setBusy(true);
     setMessage('Saving...');
@@ -65,7 +71,7 @@ export function SaveBar() {
       const res = await fetch('/api/design/invoice', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sheet, key: last.current.key, customer: name?.textContent ?? '', total: Number(amount), sign }),
+        body: JSON.stringify({ sheet, key: last.current.key, customer: name?.textContent ?? '', total: Number(amount), sign, customerSignature: customerSign?.split(',')[1] ?? null }),
       });
       const data = (await res.json()) as { ok: boolean; id?: string; message?: string };
       if (!data.ok) throw new Error(data.message);

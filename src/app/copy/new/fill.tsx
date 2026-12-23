@@ -4,13 +4,18 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ui } from '@/components/ui';
 import type { Filled } from '@/lib/exact/fill';
+import { isCustomerSignLabel } from '@/lib/exact/signature';
 import { buildDocument, cleanSheet } from '@/lib/exact/sheet';
 import { shrinkImage } from '@/lib/shrink-image';
+import { CustomerSignature } from './customer-signature';
 
 export function NewInvoice({ manual }: { manual: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [sheet, setSheet] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [customer, setCustomer] = useState<string | null>(null);
+  const [signing, setSigning] = useState(false);
+  const [spot, setSpot] = useState<{ top: number; left: number } | null>(null);
   const [message, setMessage] = useState('Loading your saved invoice...');
 
   useEffect(() => {
@@ -28,7 +33,37 @@ export function NewInvoice({ manual }: { manual: boolean }) {
 
   function resize() {
     const doc = frame.current?.contentDocument;
-    if (doc && frame.current) frame.current.style.height = `${doc.body.scrollHeight + 8}px`;
+    if (!doc || !frame.current) return;
+    frame.current.style.height = `${doc.body.scrollHeight + 8}px`;
+    placeButton();
+  }
+
+  // The button sits over the invoice beside the customer's line. It is not part of the invoice, so it never prints.
+  function placeButton() {
+    const line = customerLine();
+    const box = line?.getBoundingClientRect();
+    setSpot(box ? { top: box.top, left: box.left + box.width / 2 } : null);
+  }
+
+  const customerLine = () =>
+    [...(wrap()?.querySelectorAll('[aria-label]') ?? [])].find((el) => isCustomerSignLabel(el.getAttribute('aria-label') ?? ''));
+
+  // Preview only. The signature is added for real when saving.
+  function sign(signature: string | null) {
+    const root = wrap();
+    setCustomer(signature);
+    window.dispatchEvent(new CustomEvent('invoice-customer-signature', { detail: signature }));
+    if (!root) return;
+    root.querySelector('img[data-preview="customer"]')?.remove();
+    if (signature) {
+      const img = root.ownerDocument.createElement('img');
+      img.dataset.preview = 'customer';
+      img.alt = 'Customer signature';
+      img.onload = resize;
+      img.src = signature;
+      img.style.cssText = 'display:block;width:100%;height:6cqw;object-fit:contain';
+      (customerLine() ?? root.querySelector('main'))?.prepend(img);
+    } else resize();
   }
 
   const fieldsOf = (root: Element) =>
@@ -40,6 +75,7 @@ export function NewInvoice({ manual }: { manual: boolean }) {
     const root = wrap();
     if (!picked || !root || !sheet) return;
     root.innerHTML = sheet; // start each upload from the blank form
+    sign(null); // a new upload is a new invoice
     window.dispatchEvent(new CustomEvent('invoice-total', { detail: '' }));
     const fields = fieldsOf(root);
     const columns = root.querySelector('tbody tr')?.children.length ?? 0;
@@ -103,6 +139,7 @@ export function NewInvoice({ manual }: { manual: boolean }) {
       </div>
       {sheet && (
         <>
+          <div className='relative'>
           <iframe
             ref={frame}
             title='New invoice'
@@ -111,9 +148,27 @@ export function NewInvoice({ manual }: { manual: boolean }) {
             onLoad={() => {
               resize();
               frame.current?.contentDocument?.addEventListener('input', resize);
+              frame.current?.contentWindow?.addEventListener('resize', resize);
             }}
             className='w-full rounded-xl border-0'
           />
+          {spot && !busy && (
+            <button
+              type='button'
+              style={spot}
+              onClick={() => setSigning(true)}
+              className='absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white shadow'
+            >
+              {customer ? 'Change' : '+ Customer signature'}
+            </button>
+          )}
+          </div>
+          {!spot && (
+            <button type='button' className={`${ui.secondary} w-full`} disabled={busy} onClick={() => setSigning(true)}>
+              {customer ? 'Change customer signature' : 'Add customer signature'}
+            </button>
+          )}
+          {signing && <CustomerSignature current={customer} onChange={sign} onClose={() => setSigning(false)} />}
         </>
       )}
     </main>

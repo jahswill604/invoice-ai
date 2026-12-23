@@ -2,33 +2,47 @@
 // The invoice stores it as an empty marker div, and it becomes a picture only when the page is built.
 
 export function isOwnerSignLabel(label: string): boolean {
-  return /sign/i.test(label) && !/customer|buyer|receiver|received|client/i.test(label);
+  return /sign/i.test(label) && !isCustomerSignLabel(label);
 }
 
+export function isCustomerSignLabel(label: string): boolean {
+  return /sign/i.test(label) && /customer|buyer|receiver|received|client/i.test(label);
+}
+
+const KINDS = {
+  shop: { attr: 'data-signature', title: 'Authorised signature', side: 'margin:2cqw 0 0 auto', mine: isOwnerSignLabel },
+  customer: { attr: 'data-customer-signature', title: 'Customer signature', side: 'margin:2cqw auto 0 0', mine: isCustomerSignLabel },
+};
+export type SignatureKind = keyof typeof KINDS;
+
 const IMG_STYLE = 'display:block;width:100%;height:6cqw;object-fit:contain';
-const MARKER = /<div data-signature="[^"]*"><\/div>/g;
+const markers = (attr: string) => new RegExp(`<div ${attr}="[^"]*"></div>`, 'g');
+const beforeEndOfMain = /<\/main>(?![\s\S]*<\/main>)/i;
 
 // Adds the marker inside <main>. Any marker sent by the browser is dropped first.
-export function markSignature(sheet: string, base64: string | null): string {
-  const clean = sheet.replace(MARKER, '');
+export function markSignature(sheet: string, base64: string | null, kind: SignatureKind = 'shop'): string {
+  const { attr } = KINDS[kind];
+  const clean = sheet.replace(markers(attr), '');
   // No "=" padding, so the sheet cleaner can never mistake it for an attribute.
   const data = base64?.replace(/=+$/, '');
   if (!data || !/^[A-Za-z0-9+/]+$/.test(data)) return clean;
-  return clean.replace(/<\/main>(?![\s\S]*<\/main>)/i, () => `<div data-signature="${data}"></div></main>`);
+  return clean.replace(beforeEndOfMain, () => `<div ${attr}="${data}"></div></main>`);
 }
 
 export function placeSignature(sheet: string): string {
-  const data = sheet.match(/<div data-signature="([A-Za-z0-9+/]+)"><\/div>/)?.[1];
-  const clean = sheet.replace(MARKER, '');
-  if (!data) return clean;
-  const img = `<img alt="Authorised signature" src="data:image/png;base64,${data}" style="${IMG_STYLE}">`;
-  const line = [...clean.matchAll(/<[a-z0-9]+\b[^>]*\saria-label="([^"]*)"[^>]*>/gi)].find((m) => isOwnerSignLabel(m[1]));
-  if (line) {
-    const at = line.index + line[0].length;
-    return clean.slice(0, at) + img + clean.slice(at);
-  }
-  const block = `<div style="width:26cqw;margin:2cqw 0 0 auto;text-align:center">${img}<div style="border-top:1px solid;padding-top:.4cqw">Authorised signature</div></div>`;
-  return clean.replace(/<\/main>(?![\s\S]*<\/main>)/i, () => `${block}</main>`);
+  return Object.values(KINDS).reduce((page, { attr, title, side, mine }) => {
+    const data = page.match(new RegExp(`<div ${attr}="([A-Za-z0-9+/]+)"></div>`))?.[1];
+    const clean = page.replace(markers(attr), '');
+    if (!data) return clean;
+    const img = `<img alt="${title}" src="data:image/png;base64,${data}" style="${IMG_STYLE}">`;
+    const line = [...clean.matchAll(/<[a-z0-9]+\b[^>]*\saria-label="([^"]*)"[^>]*>/gi)].find((m) => mine(m[1]));
+    if (line) {
+      const at = line.index + line[0].length;
+      return clean.slice(0, at) + img + clean.slice(at);
+    }
+    const block = `<div style="width:26cqw;${side};text-align:center">${img}<div style="border-top:1px solid;padding-top:.4cqw">${title}</div></div>`;
+    return clean.replace(beforeEndOfMain, () => `${block}</main>`);
+  }, sheet);
 }
 
 // Largest (or smallest) value within r pixels along one direction, in a single pass.
