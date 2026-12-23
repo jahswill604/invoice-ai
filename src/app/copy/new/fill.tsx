@@ -4,26 +4,26 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ui } from '@/components/ui';
 import type { Filled } from '@/lib/exact/fill';
-import { isCustomerSignLabel, isOwnerSignLabel, type SignatureKind } from '@/lib/exact/signature';
 import { buildDocument, cleanSheet } from '@/lib/exact/sheet';
+import { signSlots, type Slot } from '@/lib/exact/sign-lines';
 import { isTotalField, readTotal, sumItems, writeTotal } from '@/lib/exact/total';
 import { shrinkImage } from '@/lib/shrink-image';
 import { SignatureSheet } from './customer-signature';
 
-const NAMES = { customer: 'Customer signature', shop: "Manager's signature" };
 const NOTES = {
   customer: "Add it only with the customer's permission. Anyone who scans this invoice's QR code will see it.",
-  shop: "Only use a signature you are authorised to use. Anyone who scans this invoice's QR code will see it.",
+  own: "Only use a signature you are authorised to use. Anyone who scans this invoice's QR code will see it.",
+  official: '',
 };
-type Signatures = Record<SignatureKind, { src: string; saved: boolean } | null>;
+type Signatures = Record<string, { src: string; saved: boolean } | null>;
 
 export function NewInvoice({ manual }: { manual: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [sheet, setSheet] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [signatures, setSignatures] = useState<Signatures>({ shop: null, customer: null });
-  const [signing, setSigning] = useState<SignatureKind | null>(null);
-  const [spots, setSpots] = useState<Partial<Record<SignatureKind, React.CSSProperties>>>({});
+  const [signatures, setSignatures] = useState<Signatures>({});
+  const [signing, setSigning] = useState<Slot | null>(null);
+  const [spots, setSpots] = useState<Record<string, React.CSSProperties>>({});
   const [saved, setSaved] = useState<string | null>(null);
   const [message, setMessage] = useState('Loading your saved invoice...');
 
@@ -55,16 +55,18 @@ export function NewInvoice({ manual }: { manual: boolean }) {
     placeButton();
   }
 
-  const signLine = (kind: SignatureKind) => {
-    const mine = kind === 'shop' ? isOwnerSignLabel : isCustomerSignLabel;
-    return [...(wrap()?.querySelectorAll('[aria-label]') ?? [])].find((el) => mine(el.getAttribute('aria-label') ?? ''));
-  };
+  const slots = sheet ? signSlots(sheet) : [];
+  // Numbered the same way as signSlots. A form with no line of that sort has none.
+  const signLine = (key: string) =>
+    [...(wrap()?.querySelectorAll('[aria-label]') ?? [])].filter((el) => /\bsign(s|ed|ature|atory)?\b/i.test(el.getAttribute('aria-label') ?? ''))[
+      /^\d+$/.test(key) ? Number(key) : -1
+    ];
 
   // The buttons sit over the invoice beside the words under each line, in the same lettering. They never print.
   function placeButton() {
-    const next: Partial<Record<SignatureKind, React.CSSProperties>> = {};
-    for (const kind of ['customer', 'shop'] as const) {
-      const line = signLine(kind);
+    const next: Record<string, React.CSSProperties> = {};
+    for (const { key } of slots) {
+      const line = signLine(key);
       if (!line) continue;
       // Measure the words themselves, as their box is usually much wider than the text.
       const label = line.nextElementSibling ?? line;
@@ -72,11 +74,12 @@ export function NewInvoice({ manual }: { manual: boolean }) {
       words.selectNodeContents(label);
       const box = words.getBoundingClientRect();
       const look = line.ownerDocument.defaultView!.getComputedStyle(label);
-      next[kind] = {
+      // Each sits on the inner side of its words, where there is room.
+      const onLeft = box.left + box.width / 2 < line.ownerDocument.documentElement.clientWidth / 2;
+      next[key] = {
         top: box.top + box.height / 2,
-        // Both sit on the inner side of their words, where there is room.
-        left: kind === 'customer' ? box.right + 3 : box.left - 3,
-        transform: kind === 'customer' ? 'translateY(-50%)' : 'translate(-100%, -50%)',
+        left: onLeft ? box.right + 3 : box.left - 3,
+        transform: onLeft ? 'translateY(-50%)' : 'translate(-100%, -50%)',
         fontFamily: look.fontFamily,
         fontSize: look.fontSize,
         fontWeight: look.fontWeight,
@@ -87,21 +90,23 @@ export function NewInvoice({ manual }: { manual: boolean }) {
   }
 
   // Preview only. The signatures are added for real when saving.
-  function sign(kind: SignatureKind, src: string | null, fromSettings = false) {
+  function sign({ key, name }: Slot, src: string | null, fromSettings = false) {
     const root = wrap();
     const value = src ? { src, saved: fromSettings } : null;
-    setSignatures((now) => ({ ...now, [kind]: value }));
-    window.dispatchEvent(new CustomEvent('invoice-signature', { detail: { kind, value } }));
+    setSignatures((now) => ({ ...now, [key]: value }));
+    window.dispatchEvent(new CustomEvent('invoice-signature', { detail: { key, value } }));
     if (!root) return;
-    root.querySelector(`img[data-preview="${kind}"]`)?.remove();
+    root.querySelector(`img[data-preview="${key}"]`)?.remove();
     if (!src) return resize();
     const img = root.ownerDocument.createElement('img');
-    img.dataset.preview = kind;
-    img.alt = NAMES[kind];
+    img.dataset.preview = key;
+    img.alt = name;
     img.onload = resize;
     img.src = src;
     img.style.cssText = 'display:block;width:100%;height:6cqw;object-fit:contain';
-    (signLine(kind) ?? root.querySelector('main'))?.prepend(img);
+    const line = signLine(key);
+    if (line) line.prepend(img);
+    else root.querySelector('main')?.append(img);
   }
 
   const fieldsOf = (root: Element) =>
@@ -140,9 +145,10 @@ export function NewInvoice({ manual }: { manual: boolean }) {
     if (!picked || !root || !sheet) return;
     root.innerHTML = sheet; // start each upload from the blank form
     // The customer signs for the details they can see, so new details need a new signature.
-    // The manager's signature stays, and is put back once the details are in.
-    const { shop, customer } = signatures;
-    sign('customer', null);
+    // The business's own signatures stay, and are put back once the details are in.
+    const customers = slots.filter((s) => s.kind === 'customer');
+    const hadCustomer = customers.some((s) => signatures[s.key]);
+    customers.forEach((s) => sign(s, null));
     window.dispatchEvent(new CustomEvent('invoice-total', { detail: '' }));
     const fields = fieldsOf(root);
     const columns = root.querySelector('tbody tr')?.children.length ?? 0;
@@ -186,13 +192,16 @@ export function NewInvoice({ manual }: { manual: boolean }) {
       const warnings = [
         advice,
         filled.unsure.length ? `Please check: ${filled.unsure.join(', ')}.` : '',
-        customer ? "The customer's signature was removed. Ask them to sign after checking the details." : '',
+        hadCustomer ? "The customer's signature was removed. Ask them to sign after checking the details." : '',
       ].join(' ');
       setMessage(`Filled. Check every detail, then tap Finish and Save Invoice to print. ${warnings}`);
     } catch (error) {
       setMessage(error instanceof Error && error.message ? error.message : 'Something went wrong. Please try again.');
     }
-    if (shop) sign('shop', shop.src, shop.saved);
+    for (const s of slots) {
+      const kept = s.kind === 'own' ? signatures[s.key] : null;
+      if (kept) sign(s, kept.src, kept.saved);
+    }
     resize();
     setBusy(false);
   }
@@ -227,35 +236,35 @@ export function NewInvoice({ manual }: { manual: boolean }) {
             }}
             className='w-full rounded-xl border-0'
           />
-          {!busy && (['customer', 'shop'] as const).map((kind) => spots[kind] && (
+          {!busy && slots.map((slot) => spots[slot.key] && (
             <button
-              key={kind}
+              key={slot.key}
               type='button'
-              style={spots[kind]}
-              onClick={() => setSigning(kind)}
-              aria-label={`${signatures[kind] ? 'Change' : 'Upload'} ${NAMES[kind]}`}
+              style={spots[slot.key]}
+              onClick={() => setSigning(slot)}
+              aria-label={`${signatures[slot.key] ? 'Change' : 'Upload'} ${slot.name}`}
               // It looks small, so a see-through area around it makes it easy to tap.
               className='absolute flex items-center gap-[0.2em] whitespace-nowrap leading-none before:absolute before:-inset-3'
             >
               <svg aria-hidden='true' viewBox='0 0 24 24' width='1em' height='1em' fill='none' stroke='currentColor' strokeWidth='3' strokeLinecap='round' strokeLinejoin='round'>
                 <path d='M12 16V4M6 10l6-6 6 6M4 20h16' />
               </svg>
-              {signatures[kind] ? 'Change' : 'Upload'}
+              {signatures[slot.key] ? 'Change' : 'Upload'}
             </button>
           ))}
           </div>
-          {(['customer', 'shop'] as const).map((kind) => !spots[kind] && (
-            <button key={kind} type='button' className={`${ui.secondary} w-full`} disabled={busy} onClick={() => setSigning(kind)}>
-              {signatures[kind] ? 'Change' : 'Add'} {NAMES[kind]}
+          {slots.map((slot) => !spots[slot.key] && (
+            <button key={slot.key} type='button' className={`${ui.secondary} w-full`} disabled={busy} onClick={() => setSigning(slot)}>
+              {signatures[slot.key] ? 'Change' : 'Add'} {slot.name}
             </button>
           ))}
           {signing && (
             <SignatureSheet
-              title={NAMES[signing]}
-              note={NOTES[signing]}
-              current={signatures[signing]?.src ?? null}
+              title={signing.name}
+              note={NOTES[signing.kind]}
+              current={signatures[signing.key]?.src ?? null}
               onChange={(src) => sign(signing, src)}
-              onUseSaved={signing === 'shop' && saved ? () => sign('shop', saved, true) : undefined}
+              onUseSaved={signing.kind === 'own' && saved ? () => sign(signing, saved, true) : undefined}
               onClose={() => setSigning(null)}
             />
           )}

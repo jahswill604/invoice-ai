@@ -17,8 +17,8 @@ export function SaveBar() {
   useEffect(() => {
     const fill = (event: Event) => setTotal((event as CustomEvent<string>).detail);
     const signed = (event: Event) => {
-      const { kind, value } = (event as CustomEvent<{ kind: string; value: { src: string; saved: boolean } | null }>).detail;
-      setSignatures((now) => ({ ...now, [kind]: value }));
+      const { key, value } = (event as CustomEvent<{ key: string; value: { src: string; saved: boolean } | null }>).detail;
+      setSignatures((now) => ({ ...now, [key]: value }));
     };
     window.addEventListener('invoice-total', fill);
     window.addEventListener('invoice-signature', signed);
@@ -44,8 +44,9 @@ export function SaveBar() {
     // Last step before saving, so the words always match the total saved.
     writeTotal(fields.filter((el) => !el.closest('tbody')), amount);
     const sheet = root.innerHTML;
-    const { shop, customer } = signatures;
-    const version = `${shop?.src ?? ''}${customer?.src ?? ''}${sheet}`;
+    // A saved signature is loaded by the server; a new one is sent for this invoice only.
+    const signed = Object.entries(signatures).flatMap(([key, v]) => (v ? [{ key, saved: v.saved, data: v.saved ? null : v.src.split(',')[1] }] : []));
+    const version = `${JSON.stringify(signed)}${sheet}`;
     if (last.current.sheet !== version) last.current = { sheet: version, key: crypto.randomUUID() };
     setBusy(true);
     setMessage('Saving...');
@@ -53,12 +54,7 @@ export function SaveBar() {
       const res = await fetch('/api/design/invoice', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sheet, key: last.current.key, customer: name?.textContent ?? '', total: amount,
-          // A saved signature is loaded by the server; a new one is sent for this invoice only.
-          sign: shop?.saved === true,
-          managerSignature: shop && !shop.saved ? shop.src.split(',')[1] : null,
-          customerSignature: customer?.src.split(',')[1] ?? null,
-        }),
+        body: JSON.stringify({ sheet, key: last.current.key, customer: name?.textContent ?? '', total: amount, signatures: signed }),
       });
       const data = (await res.json()) as { ok: boolean; id?: string; message?: string };
       if (!data.ok) throw new Error(data.message);
