@@ -4,8 +4,8 @@ import { notFound } from 'next/navigation';
 import { VoidButton } from '@/app/invoices/[id]/void-button';
 import { ui } from '@/components/ui';
 import { getAppState } from '@/lib/app-state';
-import { buildDocument, cleanSheet } from '@/lib/exact/sheet';
-import { qrModules } from '@/lib/invoice/qr';
+import { cleanSheet } from '@/lib/exact/sheet';
+import { stampedDocument } from '@/lib/exact/stamped';
 import { isUuid, siteBase } from '@/lib/invoice/saved-invoice';
 import { SavedSheet } from './saved-sheet';
 
@@ -21,13 +21,9 @@ export default async function SavedPage({ params }: { params: Promise<{ id: stri
     .maybeSingle();
   const sheet = data?.exact_sheet ? cleanSheet(data.exact_sheet) : null;
   if (!data || !sheet) notFound();
-  const modules = qrModules(`${siteBase(await headers())}/verify/${data.qr_token}`);
-  const size = modules.length + 8;
-  const path = modules.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x + 4} ${y + 4}h1v1h-1z` : ''))).join('');
   const isVoid = data.status === 'void';
-  const stamp = `<div style="display:flex;gap:2cqw;align-items:center;padding:1cqw 3cqw;background:#fff;color:#000;font:2cqw Arial"><svg viewBox="0 0 ${size} ${size}" style="width:14cqw;height:14cqw" shape-rendering="crispEdges"><path d="${path}"/></svg><span>${data.invoice_number}<br>Scan to verify${isVoid ? '<br><b>VOID</b>' : ''}</span></div>`;
-  // A saved invoice is read only, so its QR details always match what is shown.
-  const html = buildDocument(sheet.replace(/\scontenteditable="true"/g, '') + stamp);
+  const url = `${siteBase(await headers())}/verify/${data.qr_token}`;
+  const html = stampedDocument(sheet, url, data.invoice_number, isVoid);
 
   return (
     <main className='mx-auto max-w-4xl space-y-4 p-4'>

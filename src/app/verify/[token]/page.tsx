@@ -1,5 +1,10 @@
+import { headers } from 'next/headers';
+import { SavedSheet } from '@/app/copy/saved/[id]/saved-sheet';
+import { cleanSheet } from '@/lib/exact/sheet';
+import { stampedDocument } from '@/lib/exact/stamped';
 import { formatMoney } from '@/lib/invoice/calc';
 import { formatDisplayDate } from '@/lib/invoice/invoice-data';
+import { siteBase } from '@/lib/invoice/saved-invoice';
 import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +20,7 @@ type Row = {
   verification_status: string;
 };
 
-// Public page opened by the QR code. It shows only the small summary the database function returns.
+// Public page opened by the QR code. It shows the whole invoice, or a small summary for older invoices.
 export default async function VerifyPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const supabase = await createClient();
@@ -49,6 +54,21 @@ export default async function VerifyPage({ params }: { params: Promise<{ token: 
           <div><dt className='text-slate-500'>Total</dt><dd className='font-medium'>{row.currency} {formatMoney(Number(row.grand_total))}</dd></div>
         </dl>
       </>
+    );
+  }
+
+  const stored = row ? (await supabase.rpc('verify_invoice_sheet', { p_token: token })).data : null;
+  const sheet = typeof stored === 'string' ? cleanSheet(stored) : null;
+  if (row && sheet) {
+    const valid = row.verification_status === 'valid';
+    const url = `${siteBase(await headers())}/verify/${token}`;
+    return (
+      <main className='mx-auto max-w-4xl space-y-4 p-4'>
+        <p className={`rounded-lg px-3 py-2 text-sm font-medium ${valid ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
+          {valid ? 'Authentic invoice' : 'This invoice has been revoked'} · {row.business_name}
+        </p>
+        <SavedSheet html={stampedDocument(sheet, url, row.invoice_number, !valid)} />
+      </main>
     );
   }
 
