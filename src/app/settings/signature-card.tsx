@@ -3,28 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useState } from 'react';
 import { ui } from '@/components/ui';
-import { removeBackground } from '@/lib/exact/signature';
-
-// Cleaned on the phone, so the original photo is never uploaded.
-async function clean(file: File): Promise<string> {
-  const image = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(image.width * scale);
-  canvas.height = Math.round(image.height * scale);
-  const context = canvas.getContext('2d', { willReadFrequently: true })!;
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-  const box = removeBackground(pixels.data, canvas.width, canvas.height);
-  if (!box) throw new Error('no signature');
-  context.putImageData(pixels, 0, 0);
-  const fit = Math.min(1, 480 / box.width, 200 / box.height);
-  const out = document.createElement('canvas');
-  out.width = Math.max(1, Math.round(box.width * fit));
-  out.height = Math.max(1, Math.round(box.height * fit));
-  out.getContext('2d')!.drawImage(canvas, box.x, box.y, box.width, box.height, 0, 0, out.width, out.height);
-  return out.toDataURL('image/png');
-}
+import { cleanSignature } from '@/lib/exact/clean-signature';
 
 export function SignatureCard() {
   const [saved, setSaved] = useState<string | null>(null);
@@ -47,7 +26,7 @@ export function SignatureCard() {
     if (!file) return;
     setMessage('');
     try {
-      setDraft(await clean(file));
+      setDraft(await cleanSignature(file));
     } catch {
       setMessage('No clear signature found. Sign in dark ink on plain white paper, and take a close photo.');
     }

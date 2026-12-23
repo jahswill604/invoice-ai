@@ -5,7 +5,7 @@ import { loadSignature } from '@/lib/exact/signature-store';
 
 export async function POST(request: Request) {
   const { supabase, user, business } = await getAppState();
-  const body = (await request.json().catch(() => null)) as { sheet?: unknown; key?: unknown; customer?: unknown; total?: unknown; sign?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { sheet?: unknown; key?: unknown; customer?: unknown; total?: unknown; sign?: unknown; customerSignature?: unknown } | null;
   const sheet = typeof body?.sheet === 'string' && body.sheet.length <= 300_000 ? cleanSheet(body.sheet) : null;
   const total = Number(body?.total);
   const key = String(body?.key ?? '');
@@ -20,13 +20,22 @@ export async function POST(request: Request) {
   if (body?.sign === true && !signature) {
     return Response.json({ ok: false, message: 'We could not load your signature. Try again, or turn it off.' }, { status: 500 });
   }
+  // The customer's signature belongs to this invoice only and is never stored anywhere else.
+  const customerSignature = typeof body?.customerSignature === 'string' ? body.customerSignature : null;
+  if (customerSignature && (customerSignature.length > 55_000 || !/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(customerSignature))) {
+    return Response.json({ ok: false, message: 'Please add the customer signature again.' }, { status: 400 });
+  }
+  const signed = markSignature(markSignature(sheet, signature), customerSignature, 'customer');
+  if (signed.length > 300_000) {
+    return Response.json({ ok: false, message: 'This invoice is too large to save with signatures.' }, { status: 400 });
+  }
   const now = new Date().toISOString();
   const { data, error } = await supabase
     .from('invoices')
     .insert({
       user_id: user.id,
       client_key: key,
-      exact_sheet: markSignature(sheet, signature),
+      exact_sheet: signed,
       template_snapshot_json: {},
       business_snapshot_json: { business_name: business.business_name },
       invoice_number: `INV-${now.slice(0, 10).replace(/-/g, '')}-${key.slice(0, 6).toUpperCase()}`,

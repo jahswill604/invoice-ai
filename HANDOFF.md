@@ -41,6 +41,11 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - Shadows in the photo were kept as ink, making the signature tiny. Background removal rewritten; tested on the owner's photo in desktop Chromium. The owner must upload the signature again.
 - feat/signature is merged (PR #24).
 
+## Branch feat/customer-signature
+- /copy/new: button beside the customer's sign line. Sign on screen or upload a photo. That invoice only, never reused.
+- Owner chose NO verification code and no new third-party service for now.
+- fix/signature-shadow is merged (PR #25) if main shows it. Not tested signed in or on a phone.
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.

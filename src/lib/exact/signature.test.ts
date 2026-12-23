@@ -22,6 +22,13 @@ describe('signature', () => {
     expect(markSignature(markSignature(sheet, 'abcd'), null)).toBe(sheet);
   });
 
+  it('puts each signature on its own line', () => {
+    const both = markSignature(markSignature(sheet, 'shopdata'), 'custdata', 'customer');
+    const page = placeSignature(cleanSheet(both)!);
+    expect(page).toMatch(/Customer signature"><img[^>]*custdata/);
+    expect(page).toMatch(/Manager signature"><img[^>]*shopdata/);
+  });
+
   it('keeps dark ink and clears paper', () => {
     const px = new Uint8ClampedArray(100 * 100 * 4).fill(230);
     for (let x = 30; x < 70; x++) for (let y = 48; y < 52; y++) px.set([20, 20, 60, 255], (y * 100 + x) * 4);
