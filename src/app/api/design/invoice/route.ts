@@ -1,9 +1,11 @@
 import { getAppState } from '@/lib/app-state';
 import { cleanSheet } from '@/lib/exact/sheet';
+import { markSignature } from '@/lib/exact/signature';
+import { loadSignature } from '@/lib/exact/signature-store';
 
 export async function POST(request: Request) {
   const { supabase, user, business } = await getAppState();
-  const body = (await request.json().catch(() => null)) as { sheet?: unknown; key?: unknown; customer?: unknown; total?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { sheet?: unknown; key?: unknown; customer?: unknown; total?: unknown; sign?: unknown } | null;
   const sheet = typeof body?.sheet === 'string' && body.sheet.length <= 300_000 ? cleanSheet(body.sheet) : null;
   const total = Number(body?.total);
   const key = String(body?.key ?? '');
@@ -14,13 +16,17 @@ export async function POST(request: Request) {
   const find = () => supabase.from('invoices').select('id').eq('user_id', user.id).eq('client_key', key).maybeSingle();
   const existing = (await find()).data;
   if (existing) return Response.json({ ok: true, id: existing.id });
+  const signature = body?.sign === true ? await loadSignature(supabase, user.id) : null;
+  if (body?.sign === true && !signature) {
+    return Response.json({ ok: false, message: 'We could not load your signature. Try again, or turn it off.' }, { status: 500 });
+  }
   const now = new Date().toISOString();
   const { data, error } = await supabase
     .from('invoices')
     .insert({
       user_id: user.id,
       client_key: key,
-      exact_sheet: sheet,
+      exact_sheet: markSignature(sheet, signature),
       template_snapshot_json: {},
       business_snapshot_json: { business_name: business.business_name },
       invoice_number: `INV-${now.slice(0, 10).replace(/-/g, '')}-${key.slice(0, 6).toUpperCase()}`,

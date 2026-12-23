@@ -28,9 +28,14 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - feat/create-choice is merged (PR #21).
 
 ## Branch feat/qr-full-invoice
-- QR page (/verify/[token]) now shows the whole invoice with Print / Save PDF (owner asked). Migration 20261223000000_verify_invoice_sheet.sql NOT applied (auto mode blocked it; needs the owner's yes). Until then the QR page shows only the summary. The "show customer name" setting no longer hides anything for these invoices.
+- QR page (/verify/[token]) now shows the whole invoice with Print / Save PDF (owner asked). Migration 20261223000000_verify_invoice_sheet.sql applied on 22 Dec after the owner said yes; PR #23 merged. The "show customer name" setting no longer hides anything for these invoices.
 - The total is filled from the upload; the owner checks it before saving.
 - feat/print-after-save is merged (PR #22). Not tested signed in, by QR scan or on iPhone.
+
+## Branch feat/signature (step 4)
+- Business Settings: upload a signature photo, background removed on the phone, save or remove. Stored privately at business-logos/<user_id>/signature.png (no database change).
+- /copy/new: "Add my signature" switch, off by default. It goes on the shop's signature line, never the customer's, and is stored inside the saved invoice.
+- Not tested signed in or on a phone.
 
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
