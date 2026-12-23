@@ -112,9 +112,10 @@ export function NewInvoice({ manual }: { manual: boolean }) {
     const root = wrap();
     if (!picked || !root || !sheet) return;
     root.innerHTML = sheet; // start each upload from the blank form
-    // A new upload is a new invoice, so both signatures start off again.
+    // The customer signs for the details they can see, so new details need a new signature.
+    // The manager's signature stays, and is put back once the details are in.
+    const { shop, customer } = signatures;
     sign('customer', null);
-    sign('shop', null);
     window.dispatchEvent(new CustomEvent('invoice-total', { detail: '' }));
     const fields = fieldsOf(root);
     const columns = root.querySelector('tbody tr')?.children.length ?? 0;
@@ -144,21 +145,31 @@ export function NewInvoice({ manual }: { manual: boolean }) {
           cell.textContent = row[c] ?? '';
         });
       });
-      resize();
+      // The added-up items win over the total written on the paper. The owner checks before saving.
       const sum = filled.amounts.reduce((a, b) => a + b, 0);
-      const warnings = [
-        filled.total !== null && filled.amounts.length && Math.abs(sum - filled.total) > 0.01
-          ? `The items add up to ${sum.toLocaleString()} but the paper says ${filled.total.toLocaleString()}.`
-          : '',
-        filled.unsure.length ? `Please check: ${filled.unsure.join(', ')}.` : '',
-      ].join(' ');
-      // The total on the paper wins; otherwise add up the items. The owner confirms it before saving.
-      const total = filled.total ?? (filled.amounts.length ? sum : null);
+      const total = filled.amounts.length ? sum : filled.total;
+      const differs = filled.total !== null && filled.amounts.length > 0 && Math.abs(sum - filled.total) > 0.01;
+      let advice = '';
+      if (differs) {
+        const box = fields.find((el) => {
+          const label = el.getAttribute('aria-label') ?? '';
+          return /total/i.test(label) && !/word|kobo|sub/i.test(label);
+        });
+        if (box) box.textContent = sum.toLocaleString();
+        advice = `The items add up to ${sum.toLocaleString()} but the paper says ${filled.total!.toLocaleString()}. I used ${sum.toLocaleString()}${box ? '' : '; please correct the total on the invoice'}. Check the item amounts, and the amount in words.`;
+      }
       window.dispatchEvent(new CustomEvent('invoice-total', { detail: total === null ? '' : String(total) }));
+      const warnings = [
+        advice,
+        filled.unsure.length ? `Please check: ${filled.unsure.join(', ')}.` : '',
+        customer ? "The customer's signature was removed. Ask them to sign after checking the details." : '',
+      ].join(' ');
       setMessage(`Filled. Check every detail, then tap Finish and Save Invoice to print. ${warnings}`);
     } catch (error) {
       setMessage(error instanceof Error && error.message ? error.message : 'Something went wrong. Please try again.');
     }
+    if (shop) sign('shop', shop.src, shop.saved);
+    resize();
     setBusy(false);
   }
 

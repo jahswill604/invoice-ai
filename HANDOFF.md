@@ -52,6 +52,10 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 ## Branch feat/manager-upload
 - "Upload" beside Manager's Sign too: use the saved signature, sign on screen, or upload (that invoice only). It replaces the "Add my signature" checkbox.
 
+## Branch fix/total-and-signature
+- When items and the paper total differ, the added-up figure is used (total box and Total field), with a warning.
+- Uploading details keeps the manager's signature; the customer's is removed with a message.
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.
