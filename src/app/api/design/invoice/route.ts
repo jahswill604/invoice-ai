@@ -2,8 +2,6 @@ import { getAppState } from '@/lib/app-state';
 import { cleanSheet } from '@/lib/exact/sheet';
 import { markLines, signSlots } from '@/lib/exact/sign-lines';
 import { loadSignature } from '@/lib/exact/signature-store';
-import { sameShape } from '@/lib/exact/table-shape';
-import { rowsColumnsOn } from '@/lib/rows-columns';
 
 export async function POST(request: Request) {
   const { supabase, user, business } = await getAppState();
@@ -19,15 +17,6 @@ export async function POST(request: Request) {
   const find = () => supabase.from('invoices').select('id').eq('user_id', user.id).eq('client_key', key).maybeSingle();
   const existing = (await find()).data;
   if (existing) return Response.json({ ok: true, id: existing.id });
-  // While rows and columns are switched off, the invoice must keep the shape of the shop's blank copy.
-  if (!(await rowsColumnsOn(supabase))) {
-    const blank = await supabase.from('exact_copies').select('sheet').eq('user_id', user.id).maybeSingle();
-    if (blank.error) return Response.json({ ok: false, message: 'We could not save it. Please try again.' }, { status: 500 });
-    const original = blank.data?.sheet ? cleanSheet(blank.data.sheet) : null;
-    if (original && !sameShape(original, sheet)) {
-      return Response.json({ ok: false, message: 'Changing rows or columns is switched off. Reload the page and try again.' }, { status: 400 });
-    }
-  }
   // Signatures drawn or uploaded here belong to this invoice only and are never stored anywhere else.
   const slots = signSlots(sheet);
   const signatures: { key: string; data: string }[] = [];
