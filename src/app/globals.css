@@ -1,13 +1,32 @@
 @import "tailwindcss";
 
+/* Brand colours. Remapping the blue and slate shades restyles every screen. The invoice itself lives in a frame and is not affected. */
+@theme {
+  --color-blue-50: #f1edfe;
+  --color-blue-100: #e4dcfd;
+  --color-blue-500: #7446f0;
+  --color-blue-600: #5b21e6;
+  --color-blue-700: #3d23b8;
+  --color-blue-800: #32208f;
+  --color-slate-50: #f7f7fc;
+  --color-slate-100: #efeff8;
+  --color-slate-200: #e4e4f2;
+  --color-slate-900: #12143a;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #0f172a;
-  --accent: #2563eb;
+  --background: #f7f7fc;
+  --foreground: #12143a;
+  --accent: #5b21e6;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

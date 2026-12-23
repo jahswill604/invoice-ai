@@ -56,12 +56,15 @@ export function SettingsForm({ initial }: { initial: Initial }) {
 
       <section className={`${ui.card} space-y-3`}>
         <h2 className='font-semibold'>Verification page</h2>
+        <p className={ui.notice}>
+          Anyone who scans the QR code of an invoice made from your invoice copy sees the whole invoice, including the customer name.
+        </p>
         <label className='flex items-start gap-3 text-sm'>
           <input type='checkbox' checked={values.showCustomerOnVerify} onChange={(e) => change({ showCustomerOnVerify: e.target.checked })} className='mt-1' />
           <span>
-            Show the customer name on the verification page
+            Show the customer name on older invoices
             <span className='mt-1 block text-xs text-slate-500'>
-              Off by default. When on, anyone who scans an invoice QR code can see the customer name. This applies to all your invoices, including old ones.
+              This switch only affects older invoices that show a short summary.
             </span>
           </span>
         </label>

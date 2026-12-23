@@ -1,5 +1,6 @@
 import { auth } from '@clerk/nextjs/server';
 import { headers } from 'next/headers';
+import { unstable_rethrow } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { pdfFilename } from '@/lib/invoice/filename';
 import { renderPdf } from '@/lib/invoice/pdf';
@@ -28,7 +29,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         'Cache-Control': 'private, no-store',
       },
     });
-  } catch {
+  } catch (error) {
+    // Copied invoices redirect to their own page, where Print / Save PDF lives.
+    unstable_rethrow(error);
     return new Response('The PDF could not be created.', { status: 500 });
   }
 }
