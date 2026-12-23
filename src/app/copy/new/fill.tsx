@@ -161,11 +161,14 @@ export function NewInvoice({ manual }: { manual: boolean }) {
               type='button'
               style={spot}
               onClick={() => setSigning(true)}
-              aria-label={customer ? 'Change customer signature' : 'Add customer signature'}
+              aria-label={customer ? 'Change customer signature' : 'Upload customer signature'}
+              title={customer ? 'Change customer signature' : 'Upload customer signature'}
               // The circle is small; the see-through ring around it makes it easy to tap.
               className='absolute flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold leading-none text-white before:absolute before:-inset-2'
             >
-              {customer ? '✎' : '+'}
+              <svg aria-hidden='true' viewBox='0 0 24 24' className='h-3 w-3' fill='none' stroke='currentColor' strokeWidth='3' strokeLinecap='round' strokeLinejoin='round'>
+                <path d='M12 16V4M6 10l6-6 6 6M4 20h16' />
+              </svg>
             </button>
           )}
           </div>
