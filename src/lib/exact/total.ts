@@ -57,3 +57,45 @@ export function writeTotal(fields: Element[], amount: number | null, typing?: El
   if (kobo && kobo !== typing) kobo.textContent = cents === null ? '' : String(cents % 100).padStart(2, '0');
   writeWords(fields.filter(isWords) as HTMLElement[], amount === null ? '' : amountInWords(amount, 'NGN'));
 }
+
+// Finds the Amount column (and its kobo column) from the table headings, allowing for headings that span.
+function amountColumns(table: HTMLTableElement): { naira: number; kobo: number } | null {
+  const columns: string[][] = [];
+  [...(table.tHead?.rows ?? [])].forEach((row, r) => {
+    let c = 0;
+    for (const cell of row.cells) {
+      while (columns[c]?.[r] !== undefined) c++;
+      for (let x = 0; x < cell.colSpan; x++, c++) {
+        columns[c] ??= [];
+        for (let y = 0; y < cell.rowSpan; y++) columns[c][r + y] = cell.textContent?.trim() ?? '';
+      }
+    }
+  });
+  const under = (pattern: RegExp) => columns.flatMap((heads, i) => (heads.some((h) => pattern.test(h)) ? [i] : []));
+  const isKoboHead = (i: number) => (columns[i] ?? []).some((h) => /^k\.?$|kobo/i.test(h ?? ''));
+  let group = under(/amount|total/i);
+  if (!group.length) {
+    const last = under(/\u20a6|naira|^n$/i).pop();
+    if (last === undefined) return null;
+    group = isKoboHead(last + 1) ? [last, last + 1] : [last];
+  }
+  const kobo = group.find(isKoboHead) ?? group[1] ?? -1;
+  const naira = group.find((i) => i !== kobo);
+  return naira === undefined ? null : { naira, kobo };
+}
+
+// When `cell` is in the Amount column, returns the items added up (null if all are empty). Otherwise undefined.
+export function sumItems(cell: Element): number | null | undefined {
+  const td = cell.closest('tbody td') as HTMLTableCellElement | null;
+  const table = td?.closest('table');
+  const found = table && amountColumns(table);
+  if (!td || !found || (td.cellIndex !== found.naira && td.cellIndex !== found.kobo)) return undefined;
+  let cents: number | null = null;
+  for (const row of table.tBodies[0].rows) {
+    const naira = parseTotal(row.cells[found.naira]?.textContent ?? '');
+    const kobo = parseTotal(row.cells[found.kobo]?.textContent ?? '');
+    if (naira === null && kobo === null) continue;
+    cents = (cents ?? 0) + Math.round((naira ?? 0) * 100) + (kobo ?? 0);
+  }
+  return cents === null ? null : cents / 100;
+}

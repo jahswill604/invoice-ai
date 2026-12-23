@@ -61,6 +61,10 @@ The full project history, architecture and working rules are in docs/HANDOFF.md 
 - Invoices saved earlier are unchanged: void and redo wrong ones. Not tested signed in or on a phone.
 - fix/total-and-signature is merged (PR #31).
 
+## Branch fix/add-up-items
+- Changing an item in the Amount (or kobo) column adds the column up again and updates the total, the box below and the words. Quantity x rate is not calculated.
+- fix/total-in-words is merged (PR #32). Tested with desktop Chromium only, not signed in or on a phone.
+
 ## Next steps
 4. Signature upload and extraction with background removed (owner asked for it after step 3; only the shop's authorised signature, private, removable).
 5. Add/remove rows and columns, OFF by default, one switch for all shops on a small owner-only admin page, checked on the server.
