@@ -6,7 +6,7 @@ import { ui } from '@/components/ui';
 import { formatInvoiceMoney, invoiceCustomerName } from '@/lib/invoice/history';
 
 const ACTIONS: { label: string; href: string }[] = [
-  { label: 'Create New Invoice', href: '/create' },
+  { label: 'Create New Invoice', href: '/invoices/new' },
   { label: 'Eden Invoice (your code)', href: '/eden.html' },
   { label: 'Upload Existing Invoice', href: '/invoices/new' },
   { label: 'Upload or Edit Invoice Design', href: '/copy' },

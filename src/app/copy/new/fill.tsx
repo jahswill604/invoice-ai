@@ -4,11 +4,10 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ui } from '@/components/ui';
 import type { Filled } from '@/lib/exact/fill';
-import { printInvoice } from '@/lib/exact/print';
 import { buildDocument, cleanSheet } from '@/lib/exact/sheet';
 import { shrinkImage } from '@/lib/shrink-image';
 
-export function NewInvoice({ manual }: { manual: boolean }) {
+export function NewInvoice() {
   const frame = useRef<HTMLIFrameElement>(null);
   const [sheet, setSheet] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -20,7 +19,7 @@ export function NewInvoice({ manual }: { manual: boolean }) {
       .then((data: { sheet?: string | null }) => {
         const clean = data.sheet ? cleanSheet(data.sheet) : null;
         setSheet(clean);
-        setMessage(clean ? '' : 'Save your shop\'s invoice first (Dashboard, Upload or Edit Invoice Design).');
+        setMessage(clean ? '' : 'Save your shop\'s invoice first, then come back here.');
       })
       .catch(() => setMessage('We could not load your invoice. Please reload.'));
   }, []);
@@ -86,7 +85,11 @@ export function NewInvoice({ manual }: { manual: boolean }) {
 
   function print() {
     const html = wrap()?.innerHTML;
-    if (html) printInvoice(buildDocument(html), frame.current);
+    const view = html ? window.open('', '_blank') : null;
+    if (!html || !view) return;
+    view.document.write(buildDocument(html));
+    view.document.close();
+    void view.document.fonts.ready.then(() => view.print());
   }
 
   return (
@@ -94,8 +97,7 @@ export function NewInvoice({ manual }: { manual: boolean }) {
       <Link href='/copy' className='text-sm font-medium text-blue-600'>&larr; My invoice</Link>
       <div className={ui.card}>
         <h1 className='text-xl font-semibold'>Create New Invoice</h1>
-        {sheet && manual && <p className='mt-2 text-sm text-slate-600'>Tap any line or box on the invoice and type.</p>}
-        {sheet && !manual && (
+        {sheet && (
           <label className={`${ui.primary} mt-4 block text-center ${busy ? 'opacity-60' : 'cursor-pointer'}`}>
             {busy ? 'Working...' : 'Upload details'}
             <input type='file' accept='image/jpeg,image/png,application/pdf' className='hidden' disabled={busy} onChange={(e) => void choose(e)} />
