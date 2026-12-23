@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 
@@ -14,6 +15,10 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <ClerkProvider>{children}</ClerkProvider>
+        <footer className="flex justify-center gap-4 p-4 text-sm text-slate-500 print:hidden">
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
+        </footer>
       </body>
     </html>
   );
